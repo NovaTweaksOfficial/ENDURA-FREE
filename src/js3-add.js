@@ -88,7 +88,7 @@ async function lookupCode(code){code=(code||'').replace(/\D/g,'');if(code.length
 function rAI(){const snap=A.aiMode==='snap';
   $('a-body').innerHTML=`<div class="cam" style="${snap?'':'background:var(--bg2)'}">${snap?`<video id="cv" playsinline muted></video><img id="cimg" class="hidden"><div class="cammsg hidden" id="cmsg"></div>`:''}
    <div class="camtop"><div class="camseg"><button class="${snap?'on':''}" onclick="A.aiMode='snap';stopCam();rAI()">Snap</button><button class="${snap?'':'on'}" onclick="A.aiMode='describe';stopCam();rAI()">Describe</button></div>${snap?`<button class="cbtn" onclick="$('f-photo').click()" aria-label="Upload photo">${I('upload')}</button>`:''}</div>
-   ${snap?`<button class="shutter" id="shut" onclick="snapPhoto()" aria-label="Take photo"></button><div class="camover hidden" id="cover"><div class="prog" id="cprog"><i></i></div><div id="ctxt">Uploading…</div></div>`:
+   ${snap?`<div style="position:absolute;left:14px;right:14px;bottom:calc(140px + var(--safe));z-index:2"><input id="anote" value="${esc(A.note||'')}" oninput="A.note=this.value" placeholder="Add a note (optional): e.g. fried in butter, large bowl" style="background:#000a;color:#fff;border-radius:99px;font-size:15px;padding:12px 16px"></div><button class="shutter" id="shut" onclick="snapPhoto()" aria-label="Take photo"></button><div class="camover hidden" id="cover"><div class="prog" id="cprog"><i></i></div><div id="ctxt">Uploading…</div></div>`:
    `<div class="desc"><p class="muted" style="margin-bottom:12px">Describe what you ate. Include amounts if you know them.</p><textarea id="dtext" placeholder="e.g. 2 scrambled eggs with cheese, a slice of toast with butter and a small orange juice">${esc(A.dtext||'')}</textarea><button class="btn full" style="margin-top:16px" id="dgo" onclick="aiDescribe($('dtext').value)">${I('spk')} Analyze</button></div>`}</div>`;
   if(snap)startCam()}
 async function shrink(src){return new Promise((ok,no)=>{const go=img=>{const w=img.videoWidth||img.naturalWidth||img.width,h=img.videoHeight||img.naturalHeight||img.height,s=Math.min(1,1280/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.82))};
@@ -98,7 +98,7 @@ $('f-photo').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
 async function aiPhoto(url){const img=$('cimg'),ov=$('cover');if(img){img.src=url;img.classList.remove('hidden')}const v=$('cv');v&&v.classList.add('hidden');$('cmsg')&&$('cmsg').classList.add('hidden');
   if(ov){ov.classList.remove('hidden');$('ctxt').textContent='Uploading…';$('cprog').className='prog full'}$('shut')&&($('shut').style.opacity=.3);
   setTimeout(()=>{if($('ctxt')){$('ctxt').textContent='Analyzing…';$('cprog').className='prog'}},700);
-  await runAI({image:url.split(',')[1],mimeType:'image/jpeg'})}
+  await runAI({image:url.split(',')[1],mimeType:'image/jpeg',text:(A.note||'').trim()||undefined});A.note=''}
 async function aiDescribe(t){t=(t||'').trim();if(t.length<2)return toast('Describe your food first');A.dtext=t;
   if(A.tab!=='ai'||A.aiMode!=='describe'){A.tab='ai';A.aiMode='describe';A.view='pick';stopCam();renderAdd()}
   const b=$('dgo');if(b){b.disabled=true;b.innerHTML='<span class="spin"></span> Analyzing…'}await runAI({text:t})}

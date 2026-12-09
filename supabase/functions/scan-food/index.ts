@@ -13,13 +13,20 @@ const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 const BUSY = new Set([429, 500, 502, 503, 504]);
 // Smartest first. If it hasn't answered after DELAY[i] ms, the next model starts racing it.
 const BASE_CHAIN = ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
-const DELAY = [14000, 6000, 4000, 3000, 3000];
-const TOTAL_MS = 50_000;
+// How long to wait for each model before starting the next one in parallel. The weakest (lite) only starts late.
+const DELAY: Record<string, number> = { "gemini-3.1-pro-preview": 15000, "gemini-3.8-flash": 9000, "gemini-3.7-flash": 8000, "gemini-3.6-flash": 9000 };
+const TOTAL_MS = 55_000;
+// Models that recently said "quota exceeded" or "overloaded" are skipped for a while instead of wasting time.
+const cool = new Map<string, number>();
+const coolFor = (m: string, status: number, detail: string) => cool.set(m, Date.now() + (status === 429 && /quota/i.test(detail) ? 2 * 60_000 : status === 404 ? 60 * 60_000 : 30_000));
+const usable = (m: string) => (cool.get(m) || 0) < Date.now();
 
 const RULES = `
 Method:
 1. Identify every distinct food and drink. Be specific (e.g. "grilled chicken breast", "white rice, cooked", "ranch dressing"), not generic. If something is a branded or packaged product, name the product and brand.
-2. Work out a realistic portion for each item. For photos, estimate grams from visual references: plate size (a dinner plate is ~26-28 cm), utensils, cups, hands, packaging. If a nutrition label or package text is visible, use it.
+2. Work out a realistic portion for each item. For photos, estimate grams from visual references: plate size (a dinner plate is ~26-28 cm, a side plate ~20 cm), bowls, utensils (a fork is ~19 cm), cups, cans (355 ml), hands, packaging. Think about depth and density, not just area: a heaped cup of cooked rice is ~200 g, a palm-sized chicken breast ~120-150 g, a deck-of-cards piece of meat ~85 g. If a nutrition label, menu item, logo or package text is visible, use it.
+   For named restaurant chains and packaged brands, use that brand's official published nutrition (e.g. a regular Snickers bar = 250 kcal, 3 Oreo cookies = 160 kcal, a Taco Bell crunchy taco = 170 kcal), not a generic average.
+   Weights the user gives for meat, fish, rice, pasta and grains are COOKED weights unless they say raw or dry (e.g. 4 oz cooked salmon = ~235 kcal; 1 cup cooked spaghetti = ~220 kcal; 4 oz cooked 93% lean ground turkey = ~200 kcal). "Plain nonfat" or "light" products are low in calories, so don't swap in a full-fat version.
 3. Count hidden calories: cooking oil, butter, sauces, dressings, cheese, sugar in drinks, fried or breaded coatings, icing.
 4. For each item give calories, protein, fat and carbs from standard nutrition data, then add them up for the totals.
 5. Sanity check: each item's calories should be close to 4*protein + 4*carbs + 9*fat (within about 10%). Fix mismatches before answering.
@@ -28,6 +35,7 @@ Method:
 Rules: name = short friendly meal name (max 40 chars). For each item: qty + unit is a natural serving ("1 cookie", "2 slices", "1 cup", "150 g") and grams is its weight. emoji = one food emoji that fits the item. Totals are the sum of the items. Macros may have one decimal; calories are whole numbers. confidence = "high" only if portions are clear. notes = one short sentence about the biggest uncertainty, or empty. Also estimate total fiber_g, sugar_g and sodium_mg. Max 8 items. Return only the JSON object.`;
 
 const PHOTO_PROMPT = `You are an expert dietitian and food-photo analyst inside a fitness app. Estimate the nutrition of the meal in this photo as accurately as possible.` + RULES;
+const NOTE = (t: string) => `\n\nThe user added this note about the photo. Trust it over what you see when they conflict (amounts, cooking method, brand, what is hidden): """${t.slice(0, 400)}"""`;
 const TEXT_PROMPT = (t: string) => `You are an expert dietitian inside a fitness app. The user described what they ate. Estimate its nutrition as accurately as possible. If they give amounts, use them exactly; otherwise assume one normal adult serving.\n\nWhat they ate: """${t.slice(0, 600)}"""` + RULES;
 
 const ITEM = {
@@ -70,9 +78,9 @@ class CallError extends Error {
 
 type Parts = Array<Record<string, unknown>>;
 
-async function callOne(model: string, key: string, parts: Parts, outer: AbortSignal) {
+async function callOne(model: string, key: string, parts: Parts, outer: AbortSignal, photo: boolean) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const level = model.includes("lite") ? "minimal" : "low";
+  const level = model.includes("lite") ? "low" : photo ? (model.includes("pro") ? "high" : "medium") : "low";
   const build = (think: boolean) =>
     JSON.stringify({
       contents: [{ parts }],
@@ -84,7 +92,7 @@ async function callOne(model: string, key: string, parts: Parts, outer: AbortSig
         ...(think ? { thinkingConfig: { thinkingLevel: level } } : {}),
       },
     });
-  const limit = model.includes("pro") ? 35_000 : 22_000;
+  const limit = model.includes("pro") ? 40_000 : photo ? 30_000 : 22_000;
   const send = (think: boolean) =>
     fetch(url, {
       method: "POST",
@@ -104,6 +112,7 @@ async function callOne(model: string, key: string, parts: Parts, outer: AbortSig
   if (!res.ok) {
     const detail = (await res.text()).slice(0, 200);
     console.error(`Gemini ${res.status} (${model})`, detail);
+    if (BUSY.has(res.status) || res.status === 404) coolFor(model, res.status, detail);
     if (res.status === 401 || res.status === 403) throw new CallError("key", false, res.status);
     throw new CallError(`${model} ${res.status}`, BUSY.has(res.status) || res.status === 404, res.status);
   }
@@ -126,7 +135,7 @@ async function callOne(model: string, key: string, parts: Parts, outer: AbortSig
 }
 
 // Start the smartest model now; start the next one if it fails or is slow. First good answer wins.
-function race(chain: string[], key: string, parts: Parts) {
+function race(chain: string[], key: string, parts: Parts, photo: boolean) {
   return new Promise<{ model: string; result: unknown }>((resolve, reject) => {
     const ctrl = new AbortController();
     let next = 0, pending = 0, done = false, sawBusy = false, keyBad = false;
@@ -139,8 +148,8 @@ function race(chain: string[], key: string, parts: Parts) {
       const m = chain[idx];
       pending++;
       clearTimeout(timer);
-      if (next < chain.length) timer = setTimeout(launch, DELAY[idx] ?? 3000);
-      callOne(m, key, parts, ctrl.signal)
+      if (next < chain.length) timer = setTimeout(launch, DELAY[m] ?? 8000);
+      callOne(m, key, parts, ctrl.signal, photo)
         .then((r) => finish(() => resolve(r)))
         .catch((e: CallError) => {
           pending--;
@@ -162,14 +171,15 @@ Deno.serve(async (req: Request) => {
 
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return json({ error: "GEMINI_API_KEY secret is not set on this project" }, 500);
-  const chain = [Deno.env.get("GEMINI_MODEL"), ...BASE_CHAIN].filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
+  const all = [Deno.env.get("GEMINI_MODEL"), ...BASE_CHAIN].filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
+  const ok = all.filter(usable), chain = ok.length ? ok : all;
 
   let body: { image?: string; mimeType?: string; text?: string };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
 
   let parts: Parts;
   const text = (body.text || "").trim();
-  if (text) {
+  if (text && !body.image) {
     parts = [{ text: TEXT_PROMPT(text) }];
   } else {
     const image = (body.image || "").replace(/^data:[^;]+;base64,/, "");
@@ -177,14 +187,15 @@ Deno.serve(async (req: Request) => {
     if (!image) return json({ error: "Send a photo or a description" }, 400);
     if (!ALLOWED.includes(mimeType)) return json({ error: "Use a JPEG, PNG or WebP image" }, 400);
     if (image.length > MAX_B64_CHARS) return json({ error: "Image too large" }, 413);
-    parts = [{ text: PHOTO_PROMPT }, { inline_data: { mime_type: mimeType, data: image } }];
+    parts = [{ text: PHOTO_PROMPT + (text ? NOTE(text) : "") }, { inline_data: { mime_type: mimeType, data: image } }];
   }
 
   const t0 = Date.now();
   try {
-    const { model, result } = await race(chain, key, parts);
-    console.log(`Scan OK via ${model} in ${Date.now() - t0}ms (${text ? "text" : "photo"})`);
-    return json(result);
+    const photo = !!body.image;
+    const { model, result } = await race(chain, key, parts, photo);
+    console.log(`Scan OK via ${model} in ${Date.now() - t0}ms (${photo ? (text ? "photo+note" : "photo") : "text"})`);
+    return json({ ...(result as Record<string, unknown>), model });
   } catch (e) {
     const ce = e as CallError;
     console.error("Scan failed", ce.message, `${Date.now() - t0}ms`);

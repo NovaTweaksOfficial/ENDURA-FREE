@@ -41,7 +41,7 @@ function openLibrary(){openSheet(shead('Your Foods')+`<button class="btn ghost f
 /* ---- shortcuts (center + button) ---- */
 function openShortcuts(){openSheet(`<div class="shead"><button class="ibtn" style="width:44px;height:44px" onclick="closeSheet()">${I('x',20)}</button><div class="h2">Shortcuts</div><span style="width:44px"></span></div>
   <div class="row sp" style="padding:6px 4px 18px">${[['spk','AI',"openAdd('ai')"],['scale','Weight','openWeight()'],['search','Search',"openAdd('search',null,true)"],['bc','Barcode',"openAdd('scan')"]].map(([i,n,f])=>`<button class="circ" onclick="closeSheet();${f}"><span>${I(i,30)}</span>${n}</button>`).join('')}</div>
-  <div>${[['book','Your Foods',"openAdd('lib')"],['bolt','Quick Add',"openAdd('quick')"],['dash','Dashboard',"go('dash')"],['trend','Weekly Check-In',"go('strat')"]].map(([i,n,f])=>`<button class="lrow" onclick="closeSheet();${f}"><span class="ico">${I(i)}</span>${n}<span class="chev">${I('chev',20)}</span></button>`).join('')}</div>`)}
+  <div>${[['book','Your Foods',"openAdd('lib')"],['bolt','Quick Add',"openAdd('quick')"],['spk','Ask your coach',"go('coach');S.cview='chat';render()"],['trend','Weekly check-in',"go('coach');S.cview='plan';render()"]].map(([i,n,f])=>`<button class="lrow" onclick="closeSheet();${f}"><span class="ico">${I(i)}</span>${n}<span class="chev">${I('chev',20)}</span></button>`).join('')}</div>`)}
 
 /* ---- food log menu ---- */
 function openLogMenu(){const k=S.day,y=addD(k,-1),n=dayE(y).length;openSheet(shead(dayTitle(k))+`<div>
@@ -72,16 +72,16 @@ const CQ=[{k:'goal',q:'What is your goal?',o:[['Lose weight','lose'],['Build mus
 {k:'pace',q:'How fast do you want to go?',o:[['Slow and easy (0.5 lb a week)',.5],['Steady (1 lb a week)',1],['Aggressive (1.5 lb a week)',1.5]],only:['lose','gain']},
 {k:'tw',q:'What is your goal weight?',n:'lb',only:['lose','gain']}];
 let cq=null;const cqQ=()=>CQ.filter(x=>!x.only||x.only.includes(cq.a.goal))[cq.i];
-function openCoach(){cq={i:0,a:{}};rCoach()}
-function rCoach(){const q=cqQ(),lw=D.weights.length?D.weights[D.weights.length-1].v:'';
-  openSheet(shead(`<span class="muted small">Question ${cq.i+1}</span>`)+`<div class="h2" style="margin-bottom:14px">${q.q}</div>`+(q.o?q.o.map((o,j)=>`<button class="opt" onclick="cqSet(${j})">${o[0]}</button>`).join(''):`<input id="cqn" type="number" inputmode="decimal" step="any" placeholder="${q.n}" value="${q.k==='wt'?lw:''}" style="font-size:22px"><button class="btn full" style="margin-top:14px" onclick="cqSet()">Next</button>`)+(cq.i?`<button class="btn ghost full" style="margin-top:10px" onclick="cq.i--;rCoach()">Back</button>`:''));
+function openCoach(){openOnboarding()}
+function rCoachQ(){const q=cqQ(),lw=D.weights.length?D.weights[D.weights.length-1].v:'';
+  openSheet(shead(`<span class="muted small">Question ${cq.i+1}</span>`)+`<div class="h2" style="margin-bottom:14px">${q.q}</div>`+(q.o?q.o.map((o,j)=>`<button class="opt" onclick="cqSet(${j})">${o[0]}</button>`).join(''):`<input id="cqn" type="number" inputmode="decimal" step="any" placeholder="${q.n}" value="${q.k==='wt'?lw:''}" style="font-size:22px"><button class="btn full" style="margin-top:14px" onclick="cqSet()">Next</button>`)+(cq.i?`<button class="btn ghost full" style="margin-top:10px" onclick="cq.i--;rCoachQ()">Back</button>`:''));
   const n=$('cqn');n&&setTimeout(()=>n.focus(),300)}
-function cqSet(j){const q=cqQ();let v;if(q.o)v=q.o[j][1];else{v=+$('cqn').value;if(!(v>0)&&!(q.k==='in'&&v===0))return toast('Enter a number')}cq.a[q.k]=v;cq.i++;if(cqQ())rCoach();else cqDone()}
+function cqSet(j){const q=cqQ();let v;if(q.o)v=q.o[j][1];else{v=+$('cqn').value;if(!(v>0)&&!(q.k==='in'&&v===0))return toast('Enter a number')}cq.a[q.k]=v;cq.i++;if(cqQ())rCoachQ();else cqDone()}
 const macrosFor=(cal,w,g)=>{const p=Math.round(w*(g==='lose'||g==='build'?1:.8)),f=Math.round(cal*.27/9);return{cal,p,f,c:Math.max(50,Math.round((cal-p*4-f*9)/4))}};
-function cqDone(){const a=cq.a,kg=a.wt*.4536,cm=(a.ft*12+a.in)*2.54,tdee=(10*kg+6.25*cm-5*a.age+(a.sex==='m'?5:-161))*a.act,g=a.goal,pace=(g==='lose'||g==='gain')?a.pace:0;
+function cqDone(silent){const a=cq.a,kg=a.wt*.4536,cm=(a.ft*12+a.in)*2.54,tdee=(10*kg+6.25*cm-5*a.age+(a.sex==='m'?5:-161))*a.act,g=a.goal,pace=(g==='lose'||g==='gain')?a.pace:0;
   let cal=g==='lose'?tdee-pace*500:g==='gain'?tdee+pace*500:g==='build'?tdee+250:tdee;cal=Math.max(a.sex==='m'?1500:1200,Math.round(cal/10)*10);
   D.coach={goal:g,pace,startW:a.wt,tw:a.tw||null,start:today(),sex:a.sex,tdee:Math.round(tdee),adj:null};D.prog=Array.from({length:7},()=>macrosFor(cal,a.wt,g));D.progName='Coached Program';D.progStart=today();
-  if(!D.weights.some(w=>w.day===today()))D.weights.push({day:today(),v:a.wt});D.weights.sort((x,y)=>x.day.localeCompare(y.day));cq=null;closeSheet();save();toast(`Your plan: ${fmt(cal)} kcal a day 🎯`)}
+  D.weights=D.weights.filter(w=>w.day!==today());D.weights.push({day:today(),v:a.wt});D.weights.sort((x,y)=>x.day.localeCompare(y.day));cq=null;D.tip=null;if(silent){saveLocal();return}closeSheet();save();toast(`Your plan: ${fmt(cal)} kcal a day 🎯`)}
 function openGoal(){const c=D.coach,lw=D.weights.length?D.weights[D.weights.length-1].v:c.startW,pr=c.tw?Math.max(0,Math.min(100,Math.round((lw-c.startW)/(c.tw-c.startW)*100))):null;
   openSheet(shead(GL[c.goal][1])+`<div class="note">Started ${pk(c.start).toLocaleDateString(undefined,{month:'short',day:'numeric'})} at <b>${c.startW} lb</b>. Now <b>${(+lw).toFixed(1)} lb</b>${c.tw?`. Goal <b>${c.tw} lb</b>`:''}.</div>
   ${pr!=null?`<div class="track" style="margin-top:18px"><i style="width:${pr}%;background:var(--acc)"></i></div><p class="muted" style="margin-top:8px">${pr}% of the way there</p>`:''}
