@@ -1,0 +1,50 @@
+<body class="needauth">
+<div id="auth"><div class="abox">
+  <div class="logo">ENDURA<span>.</span></div>
+  <p class="muted" style="font-size:18px">Track food. Hit your goals. Endure.</p>
+  <div class="seg sq" style="margin:34px 0 8px;display:flex"><button id="atl" class="on" style="flex:1" onclick="authMode(false)">Log in</button><button id="atr" style="flex:1" onclick="authMode(true)">Register</button></div>
+  <form onsubmit="authGo(event)">
+    <label class="f">Email</label><input id="aem" type="email" autocomplete="email" autocapitalize="none" required>
+    <div id="aunw" class="hidden"><label class="f">Username (friends find you with this)</label><input id="aun" autocapitalize="none" autocomplete="username" placeholder="3-20 letters, numbers or _"></div>
+    <label class="f">Password</label><input id="apw" type="password" autocomplete="current-password" minlength="6" required>
+    <div class="row sp" style="margin:22px 2px"><span>Stay signed in</span><button type="button" id="aauto" class="toggle on" onclick="this.classList.toggle('on')"></button></div>
+    <button class="btn full" id="abtn">Log in</button>
+    <p style="margin-top:18px;text-align:center"><a href="#" onclick="forgot(event)" class="muted">Forgot password?</a></p>
+    <p class="small" id="amsg" style="margin-top:14px;text-align:center"></p>
+  </form>
+</div></div>
+
+<main id="app">
+  <section class="screen on" id="s-dash"></section>
+  <section class="screen" id="s-log"></section>
+  <section class="screen" id="s-strat"></section>
+  <section class="screen" id="s-more"></section>
+</main>
+
+<nav class="dock"><div>
+  <div class="sbar" id="sbar">
+    <button class="sfake" onclick="openAdd('search',null,true)"><span id="i-search"></span><span>Search for a food</span><span class="bc" id="i-bc" onclick="event.stopPropagation();openAdd('scan')"></span></button>
+    <button class="spk" id="i-spk" onclick="openAdd('ai')"></button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</div></nav>
+
+<div id="add">
+  <div class="ahead">
+    <button class="ibtn" id="a-x" onclick="closeAdd()"></button>
+    <label class="chip" style="position:relative"><span id="a-hr">8 PM</span><select id="a-hsel" onchange="A.hour=+this.value;renderAddHead()" style="position:absolute;inset:0;opacity:0"></select></label>
+    <div class="chip ring" id="a-tot">0 / 0</div>
+    <button class="tray" id="a-tray" onclick="togglePlate()"></button>
+  </div>
+  <div class="apanel" id="a-panel">
+    <div class="grab" style="margin:12px auto 4px"></div>
+    <div class="atabs" id="a-tabs"></div>
+    <div class="abody" id="a-body"></div>
+  </div>
+  <div class="abody hidden" id="a-plate"></div>
+</div>
+
+<div class="scrim" id="scrim" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet"></div>
+<input type="file" id="f-photo" accept="image/*" class="hidden">
+</body>
