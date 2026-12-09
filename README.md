@@ -2,11 +2,13 @@
 
 AI-powered calorie and macro tracker that installs to your phone's home screen.
 
+Created by **Nova**.
+
 **Live:** https://novatweaksofficial.github.io/ENDURA-FREE/
 
 ## Features
 
-- **Home**: calorie ring, macros, daily AI coach tip, goal progress with a predicted finish date, water, quick weigh-in, this week's stats
+- **Home**: calorie ring, macros, daily AI coach tip, goal progress with a predicted finish date, water, quick weigh-in, plus a full dashboard: weekly nutrition (consumed/remaining), expenditure and weight trend, weigh-in and food-logging habits, scale weight and body fat, today's nutrition, steps, period tracking and a nutrition data manager (CSV/JSON export)
 - **Coach**: chat with an AI coach that sees your food log, targets and weight trend; your plan, weekly check-in, weight chart with goal line and projection
 - **Friends**: add friends by username, XP leaderboard, see friends' progress (only what they choose to share)
 - **Onboarding**: goal setup on first sign-in that builds calories, macros and a goal date

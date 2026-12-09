@@ -25,10 +25,10 @@ function rate(){ // lb per week from the smoothed trend over the last 3 weeks
 function eta(){const c=D.coach;if(!c||!c.tw)return null;const now=trend()[today()]??lastW()??c.startW,left=c.tw-now;if(Math.abs(left)<.3||(c.goal==='lose'&&left>0)||(c.goal==='gain'&&left<0))return{done:true};
   let r=rate();const want=Math.sign(left);if(r==null||Math.sign(r)!==want||Math.abs(r)<.1)r=want*(c.pace||.5);
   const wk=Math.abs(left/r);return{date:new Date(Date.now()+wk*7*864e5),weeks:wk,r,fromData:rate()!=null&&Math.sign(rate())===want}}
-function spark(vals,color,mark){const pts=vals.map((v,i)=>[i,v]).filter(p=>p[1]!=null);if(!pts.length)return `<svg class="spark" viewBox="0 0 300 56"><line x1="0" y1="28" x2="300" y2="28" stroke="var(--chip2)" stroke-width="3" stroke-dasharray="4 8"/></svg>`;
-  const ys=pts.map(p=>p[1]),lo=Math.min(...ys),hi=Math.max(...ys),rg=hi-lo||1,n=Math.max(vals.length-1,1);
-  const xy=pts.map(([i,v])=>[8+i/n*284,hi===lo?28:46-(v-lo)/rg*36]);
-  return `<svg class="spark" viewBox="0 0 300 56"><polyline points="${xy.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round"/>${xy.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="var(--card)" stroke="${color}" stroke-width="3"/>`).join('')}</svg>`}
+function spark(vals,color,mark,W){W=W||300;const pts=vals.map((v,i)=>[i,v]).filter(p=>p[1]!=null);if(!pts.length)return `<svg class="spark" viewBox="0 0 ${W} 56"><line x1="0" y1="28" x2="${W}" y2="28" stroke="var(--chip2)" stroke-width="3" stroke-dasharray="4 8"/></svg>`;
+  const ys=pts.map(p=>p[1]),lo=Math.min(...ys),hi=Math.max(...ys),rg=hi-lo||1,n=Math.max(vals.length-1,1),dr=vals.length>12?3:5;
+  const xy=pts.map(([i,v])=>[8+i/n*(W-16),hi===lo?28:48-(v-lo)/rg*40]);
+  return `<svg class="spark" viewBox="0 0 ${W} 56"><polyline points="${xy.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${xy.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${dr}" fill="var(--card)" stroke="${color}" stroke-width="${dr>3?3:2}"/>`).join('')}</svg>`}
 function track(v,t,color,pre){const W=v=>Math.max(0,Math.min(v/t,1.25))/1.25*100;
   return `<div class="track">${pre?`<i class="dim" style="width:${W(pre)}%;background:${color}"></i>`:''}<i style="left:${pre?W(pre):0}%;width:${Math.max(0,W((pre||0)+v)-W(pre||0))}%;min-width:${v>0?4:0}px;background:${color}"></i><b style="left:${100/1.25}%"></b></div>`}
 
@@ -37,9 +37,9 @@ function rHome(){
   const t=today(),T=dayT(t),G=tgt(t),left=Math.round(G.cal-T.cal),over=left<0,pct=Math.min(1,T.cal/G.cal),x=xpInfo();
   const h=new Date().getHours(),un=prof?prof.username:(me?me.email.split('@')[0]:'');
   const R=46,C=2*Math.PI*R;
-  const ring=`<div class="hero ${over?'over':''}"><svg viewBox="0 0 100 100"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9B7BFF"/><stop offset="1" stop-color="#FF6FB5"/></linearGradient></defs>
+  const ring=`<div class="hero ${over?'over':''}"><svg viewBox="0 0 100 100">
     <circle cx="50" cy="50" r="${R}" fill="none" stroke="var(--chip)" stroke-width="7"/>
-    <circle class="arc" id="harc" cx="50" cy="50" r="${R}" fill="none" stroke="${over?'var(--bad)':'url(#rg)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${S.ringDrawn?C*(1-pct):C}"/></svg>
+    <circle class="arc" id="harc" cx="50" cy="50" r="${R}" fill="none" stroke="${over?'var(--bad)':'var(--cal)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${S.ringDrawn?C*(1-pct):C}"/></svg>
     <div class="mid"><div class="big">${fmt(Math.abs(left))}</div><div class="lbl">${over?'kcal over':'kcal left'}</div><div class="ate"><b>${fmt(T.cal)}</b> eaten of ${fmt(G.cal)}</div></div></div>`;
   const m3=[['p','Protein','var(--pro)'],['c','Carbs','var(--carb)'],['f','Fat','var(--fat)']].map(([m,n,c])=>`<div class="m3"><div class="n">${n}<b>${Math.round(T[m])}<span class="muted" style="font-weight:400">/${Math.round(G[m])}g</span></b></div><div class="bar"><i style="width:${Math.min(100,T[m]/G[m]*100)}%;background:${c}"></i></div></div>`).join('');
   const tip=D.tip&&D.tip.day===t?D.tip.text:null;
@@ -66,13 +66,53 @@ function rHome(){
   </div>
   <div class="sec"><div class="h2">Today's food</div><button class="link" onclick="go('log')">Open log</button></div>
   <div class="card meals">${meals.length?meals.slice(-5).reverse().map(e=>{const m=em(e);return `<button class="lrow" onclick="openEntry('${e.id}')"><span class="emo">${e.emoji||emojiFor(e.name)}</span><span class="grow" style="text-align:left"><div>${esc(e.name)}</div><div class="muted small">${hrLabel(Math.floor(e.t/60)).replace(' ',' ')} · ${Math.round(m.p)}g protein</div></span><b style="font-weight:600">${fmt(m.cal)}</b></button>`}).join(''):`<p class="muted" style="padding:6px 0 4px">Nothing yet. Snap a photo with ✨ or search below.</p><button class="btn grad full" style="margin-top:12px" onclick="openAdd('ai')">${I('spk')} Snap my meal</button>`}</div>
-  <div class="sec"><div class="h2">This week</div></div>
-  <div class="grid2"><div class="card"><div class="muted small">Average intake</div><div class="kpi" style="margin-top:8px">${avg?fmt(avg):'—'}<small>kcal</small></div>${spark(wk.map(k=>dayT(k).cal||null),'var(--cal)')}</div>
-   <div class="card"><div class="muted small">Days on target</div><div class="kpi" style="margin-top:8px">${onT}<small>of ${Math.max(0,logged.filter(k=>k!==t).length)}</small></div><div class="wkdots" style="margin-top:22px">${wk.map(k=>{const v=dayT(k).cal;return `<i class="${!v?'':v<=tgt(k).cal*1.05?'ok':'over'}" title="${k}"></i>`}).join('')}</div></div></div>
-  <div class="grid2" style="margin-top:14px"><button class="card mcard tap" onclick="openWeight()"><div class="t">Weight trend</div><div class="s">Last 30 days</div>${spark([...Array(30)].map((_,i)=>trend()[addD(t,i-29)]??null),'var(--acc)')}<div class="v"><span>${now!=null?now.toFixed(1):'—'}<small>lb</small></span>${I('chev')}</div></button>
-   <button class="card mcard tap" onclick="openExpend()"><div class="t">Expenditure</div><div class="s">${expend().data?'From your data':'Estimate'}</div>${spark(wk.map(k=>expend(k).v),'var(--pro)')}<div class="v"><span>${expend().v?fmt(expend().v):'—'}<small>kcal</small></span>${I('chev')}</div></button></div>`;
+  ${dash(t,wk,logged,avg,onT,now)}`;
   if(!S.ringDrawn&&me){S.ringDrawn=1;requestAnimationFrame(()=>requestAnimationFrame(()=>{const a=$('harc'),p=Math.min(1,dayT(today()).cal/tgt(today()).cal);a&&a.setAttribute('stroke-dashoffset',C*(1-p))}))}
   if(!tip&&D.entries.length)loadTip();
+}
+/* ---- dashboard (weekly nutrition, insights, habits, body metrics, nutrition, general, more) ---- */
+const sec=(h,x)=>`<div class="sec"><div class="h2">${h}</div>${x||''}</div>`;
+const mcard=(t,sub,viz,v,unit,on,nc)=>`<button class="card mcard tap" onclick="${on}"><div class="t">${t}</div><div class="s">${sub}</div>${viz}<div class="v"><span>${v}${unit?`<small>${unit}</small>`:''}</span>${nc?'':I('chev')}</div></button>`;
+const last30=t=>[...Array(30)].map((_,i)=>addD(t,i-29));
+const dots=(t,has,col)=>`<div class="dots">${last30(t).map(k=>`<i style="${has(k)?`background:${col}`:''}"></i>`).join('')}</div>`;
+const thisWk=(t,has)=>{const m=monday(t);let n=0;for(let i=0;i<7;i++){const k=addD(m,i);if(k<=t&&has(k))n++}return n};
+const showPeriod=()=>(D.coach&&D.coach.sex==='f')||(D.period||[]).length;
+function dash(t,wk,logged,avg,onT,now){
+  // weekly nutrition
+  const mon=monday(S.dashDay),sel=S.dashDay,tot=dayT(sel),tg=tgt(sel),rem=S.dashMode==='r';
+  const col=k=>{const T=dayT(k),G=tgt(k),fut=k>t;return `<button class="wcol ${k===sel?'on':''}" onclick="S.dashDay='${k}';render()" aria-label="${k}">`+MC.map(([m,,c])=>{
+    const v=rem?Math.max(G[m]-T[m],0):T[m],h=fut&&!rem?0:Math.min(v/G[m],1.18)/1.18*100;
+    return `<div class="wcell"><div class="tr"><b style="top:${100-100/1.18}%"></b><i style="height:${h}%;background:${c}"></i></div></div>`}).join('')+`<div class="wday ${k===sel?'on':''}">${DL[wi(k)]}</div></button>`};
+  const sv=m=>rem?Math.max(tg[m]-tot[m],0):tot[m];
+  const wsum=MC.map(([m])=>`<div class="wsv"><b>${fmt(sv(m))}${m==='cal'?I('fire'):' '+m.toUpperCase()}</b><span>${rem?'left of ':'of '}${fmt(tg[m])}</span></div>`).join('');
+  const weekly=sec('Weekly Nutrition',`<span class="muted small">${pk(mon).toLocaleDateString(undefined,{month:'short',day:'numeric'})} – ${pk(addD(mon,6)).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>`)+
+    `<div class="wk"><div class="wkwrap"><div class="wcols">${[...Array(7)].map((_,i)=>col(addD(mon,i))).join('')}</div><div class="wsum">${wsum}</div></div>
+     <div style="display:flex;justify-content:center;margin-top:18px"><div class="seg"><button class="${rem?'':'on'}" onclick="S.dashMode='c';render()">Consumed</button><button class="${rem?'on':''}" onclick="S.dashMode='r';render()">Remaining</button></div></div></div>`;
+  // insights & analytics
+  const ex=expend();
+  const insights=sec('Insights & Analytics')+`<div class="grid2">${mcard('Expenditure',ex.data?'From your data':'Estimate',spark(wk.map(k=>expend(k).v),'var(--pro)',0,150),ex.v?fmt(ex.v):'—','kcal','openExpend()')}
+    ${mcard('Weight Trend','Last 30 days',spark(last30(t).map(k=>trend()[k]??null),'var(--acc2)',0,150),now!=null?now.toFixed(1):'—','lb','openWeight()')}
+    ${mcard('Average Intake','Last 7 days',spark(wk.map(k=>dayT(k).cal||null),'var(--cal)',0,150),avg?fmt(avg):'—','kcal',"go('log')")}
+    <div class="card mcard"><div class="t">Days on Target</div><div class="s">Last 7 days</div><div class="wkdots" style="margin-top:18px">${wk.map(k=>{const v=dayT(k).cal;return `<i class="${!v?'':v<=tgt(k).cal*1.05?'ok':'over'}"></i>`}).join('')}</div><div class="v"><span>${onT}<small>of ${Math.max(0,logged.filter(k=>k!==t).length)}</small></span></div></div></div>`;
+  // habits
+  const hasW=k=>D.weights.some(w=>w.day===k),hasF=k=>dayE(k).length>0;
+  const habits=sec('Habits')+`<div class="grid2">${mcard('Weigh-In','Last 30 days',dots(t,hasW,'var(--acc2)'),thisWk(t,hasW)+'/7','this week','openWeight()',1)}
+    ${mcard('Food Logging','Last 30 days',dots(t,hasF,'var(--cal)'),thisWk(t,hasF)+'/7','this week',"go('log')",1)}</div>`;
+  // body metrics
+  const ws=D.weights.filter(w=>w.day>=addD(t,-29)),lw=lastW(),bf=D.bf||{},bfk=Object.keys(bf).sort(),lbf=bfk.length?bf[bfk[bfk.length-1]]:null;
+  const body=sec('Body Metrics')+`<div class="grid2">${mcard('Scale Weight','Last 30 days',spark(last30(t).map(k=>{const w=D.weights.find(x=>x.day===k);return w?+w.v:null}),'var(--acc2)',0,150),lw!=null?(+lw).toFixed(1):'—','lb','openWeight()')}
+    ${mcard('Body Fat','Last 30 days',spark(last30(t).map(k=>bf[k]??null),'var(--fat)',0,150),lbf!=null?(+lbf).toFixed(1):'—','%','openWeight()')}</div>`;
+  // nutrition today
+  const T=dayT(t),G=tgt(t);
+  const nut=sec('Nutrition',`<span class="muted small">Today</span>`)+`<div class="grid2">${MC.map(([m,n,c,u])=>`<button class="card mcard nut tap" onclick="go('log')"><div class="t">${n}</div><div class="s">${fmt(Math.max(G[m]-T[m],0))} ${u} left</div><div style="margin-top:22px">${track(T[m],G[m],c)}</div><div class="v"><span>${fmt(T[m])}<small>/ ${fmt(G[m])}${m==='cal'?'':' g'}</small></span></div></button>`).join('')}</div>`;
+  // general
+  const st=D.steps||{},wk7=[...Array(7)].map((_,i)=>addD(t,i-6)),mx=Math.max(10000,...wk7.map(k=>st[k]||0)),stT=st[t];
+  const stepsC=mcard('Steps',stT!=null?'Today':'Tap to log',`<div class="stepbars">${wk7.map(k=>`<i style="height:${(st[k]||0)/mx*100}%;${st[k]?'':'background:var(--chip)'}"></i>`).join('')}</div>`,stT!=null?fmt(stT):'—','steps','openSteps()');
+  let perC='';if(showPeriod()){const ps=[...(D.period||[])].sort(),lp=ps[ps.length-1],ago=lp?Math.round((pk(t)-pk(lp))/864e5):null,inP=k=>ps.some(p=>k>=p&&k<=addD(p,4));
+    perC=mcard('Period','Last 30 days',`<div class="dots pe">${last30(t).map(k=>`<i class="${inP(k)?'on':''}"></i>`).join('')}</div>`,ago==null?'—':ago===0?'Today':ago,ago?'days ago':'','openPeriod()')}
+  const general=sec('General')+`<div class="grid2">${stepsC}${perC}</div>`;
+  const more=sec('More')+`<button class="card lrow tap" style="width:100%;border:0;padding:18px 20px" onclick="openDataMgr()"><span class="ico">${I('food')}</span><span class="grow" style="text-align:left"><div>Nutrition Data Manager</div><div class="muted small">Export or import everything you've logged</div></span>${I('chev')}</button>`;
+  return weekly+insights+habits+body+nut+general+more;
 }
 function setWater(n){D.water=D.water||{};D.water[today()]=n;save()}
 function quickW(){const v=+$('hw').value;if(!(v>40&&v<900))return toast('Enter your weight in pounds');D.weights=D.weights.filter(w=>w.day!==today());D.weights.push({day:today(),v});D.weights.sort((a,b)=>a.day.localeCompare(b.day));save();toast('Weight saved ✓')}
@@ -152,7 +192,7 @@ function rMe(){
   <input type="file" id="f-import" accept="application/json" class="hidden" onchange="importData(event)">
   <div class="sec"><div class="h2">Other</div></div>
   <div class="lgroup">${li('info','About ENDURA','openAbout()')}${li('out','Sign out','logout()')}</div>
-  <p class="ver">ENDURA ${VERSION}</p>`;
+  <p class="ver">ENDURA ${VERSION}</p><p class="credit">Created by Nova</p>`;
 }
 function setTheme(t){D.set=D.set||{};D.set.theme=t;applyTheme();save()}
 function exportData(){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));a.href=u;a.download='endura-data-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('Exported your data')}
