@@ -6,6 +6,10 @@ AI-powered calorie and macro tracker that installs to your phone's home screen.
 
 ## Features
 
+- **Home**: calorie ring, macros, daily AI coach tip, goal progress with a predicted finish date, water, quick weigh-in, this week's stats
+- **Coach**: chat with an AI coach that sees your food log, targets and weight trend; your plan, weekly check-in, weight chart with goal line and projection
+- **Friends**: add friends by username, XP leaderboard, see friends' progress (only what they choose to share)
+- **Onboarding**: goal setup on first sign-in that builds calories, macros and a goal date
 - **Food Log**: a timeline of the day, with a week strip and macro bars
 - **Add food**: Scan (barcode), Search (built-in foods + Open Food Facts), AI (snap a photo or describe a meal), Quick Add, Library
 - **AI plate review**: per-item amounts, ingredient breakdown, plate vs day nutrition
@@ -23,7 +27,8 @@ sw.js                 service worker for push reminders
 endura-icon*.png/svg  app icons
 endura-thumbnail.*    link-preview image
 src/                  editable source; run `python3 build.py` inside src/ to rebuild index.html
-supabase/functions/   the scan-food edge function (Gemini food analysis)
+supabase/functions/   scan-food (Gemini food analysis) and coach (AI coach chat + daily tip)
+tools/ai-eval.sql     accuracy test for the AI scanner against meals with known nutrition
 ```
 
 ## Backend

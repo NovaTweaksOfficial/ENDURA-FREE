@@ -2,7 +2,7 @@ import re
 head='''<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<meta name="theme-color" content="#121212">
+<meta name="theme-color" content="#120E22">
 <title>ENDURA</title>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="ENDURA">
@@ -10,12 +10,12 @@ head='''<!doctype html>
 <meta property="og:title" content="ENDURA"><meta property="og:description" content="Track. Train. Endure."><meta property="og:image" content="https://novatweaksofficial.github.io/ENDURA-FREE/endura-thumbnail.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="endura-icon-192.png"><link rel="apple-touch-icon" href="endura-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 '''
 css=open('style.css').read()
 body=open('body.html').read()
-js=''.join(open(f).read()+'\n' for f in ['js5-foods.js','js1-core.js','js2-screens.js','js3-add.js','js4-sheets.js','js6-boot.js'])
+js=''.join(open(f).read()+'\n' for f in ['js5-foods.js','js1-core.js','js2-screens.js','js3-add.js','js4-sheets.js','js7-social.js','js6-boot.js'])
 out=head+css+'</style></head>\n'+body.replace('</body>','')+'<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>\n<script>\n'+js+'</script>\n</body></html>\n'
 open('../index.html','w').write(out)
 print(len(out))

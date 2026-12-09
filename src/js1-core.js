@@ -1,6 +1,6 @@
 /* ===== ENDURA 2 · core ===== */
 const SB_URL='https://bubcrqpdatpekpmxrqsx.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ1YmNycXBkYXRwZWtwbXhycXN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1ODI1MzksImV4cCI6MjEwOTE1ODUzOX0.Wyd0Fo0G5DtX8C0xBA9RJbckALh93YAwZoUe63T8a74';
-const VERSION='2.0.0';
+const VERSION='3.0.0';
 const P={dash:'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
 food:'M12 7c-1.5-1.3-3.4-1.8-5.2-1.2C4 6.7 3 9.6 3.4 12.6c.5 3.8 2.8 8.4 5.8 8.4 1.1 0 1.8-.6 2.8-.6s1.7.6 2.8.6c3 0 5.3-4.6 5.8-8.4.4-3-.6-5.9-3.4-6.8C15.4 5.2 13.5 5.7 12 7zm.4-1.6c.2-1.9 1.5-3.4 3.4-3.9-.1 1.9-1.5 3.5-3.4 3.9z',
 plus:'M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z',
@@ -58,7 +58,7 @@ function toast(m){document.querySelectorAll('.toast').forEach(t=>t.remove());con
 const DEF_T={cal:2000,p:150,f:65,c:205};
 const blank=()=>({v:2,ts:0,entries:[],weights:[],lib:[],prog:Array.from({length:7},()=>({...DEF_T})),progName:'Manual Program',progStart:today(),coach:null,set:{theme:'dark'},scans:0});
 let D=blank(),K='endura2-anon',me=null,prof=null;
-const S={tab:'dash',day:today(),dashMode:'c',dashDay:today()};
+const S={tab:'home',day:today(),dashMode:'c',dashDay:today()};
 
 // An entry stores its base serving b:{q,u,g,cal,p,f,c} and the amount eaten (qty, unit).
 const factor=e=>(e.unit==='g'&&e.b.u!=='g')?(e.qty/(e.b.g||1)):(e.qty/(e.b.q||1));
@@ -79,9 +79,9 @@ let pushT=0;
 function saveLocal(){try{localStorage.setItem(K,JSON.stringify(D))}catch(_){}}
 function save(){D.ts=Date.now();saveLocal();render();clearTimeout(pushT);pushT=setTimeout(pushCloud,1200)}
 async function pushCloud(){if(!me)return;try{await sbc.from('user_docs').upsert({user_id:me.id,doc:D,updated_at:new Date().toISOString()});pushStats()}catch(_){}}
-async function pushStats(){if(!me)return;const t=today(),w=[];for(let i=6;i>=0;i--){const k=addD(t,-i);w.push({day:k,cal:Math.round(dayT(k).cal),mi:0})}
+async function pushStats(){if(!me)return;const t=today(),w=[],x=xpInfo();for(let i=6;i>=0;i--){const k=addD(t,-i),c=Math.round(dayT(k).cal);w.push({day:k,cal:c,ok:c>0&&c<=tgt(k).cal*1.05})}
   const lw=D.weights.length?D.weights[D.weights.length-1].v:null;
-  try{await sbc.from('stats').upsert({user_id:me.id,week:w,calories:Math.round(dayT(t).cal),goal:tgt(t).cal,weight:lw,updated_at:new Date().toISOString()})}catch(_){}}
+  try{await sbc.from('stats').upsert({user_id:me.id,week:w,calories:Math.round(dayT(t).cal),goal:tgt(t).cal,weight:lw,xp:x.xp,streak:x.st,updated_at:new Date().toISOString()})}catch(_){}}
 function migrateV1(id){ // bring over food + weights from the old ENDURA
   const raw=localStorage.getItem('kcal20-'+id);if(!raw)return null;
   try{const o=JSON.parse(raw),n=blank();
@@ -101,7 +101,7 @@ async function loadDoc(){
 /* ---- theme ---- */
 const mq=matchMedia('(prefers-color-scheme: light)');
 function applyTheme(){const t=(D.set&&D.set.theme)||'dark',light=t==='light'||(t==='system'&&mq.matches);document.documentElement.classList.toggle('light',light);
-  document.querySelector('meta[name=theme-color]').content=light?'#f3f3f4':'#121212'}
+  document.querySelector('meta[name=theme-color]').content=light?'#F6F4FF':'#120E22'}
 mq.addEventListener&&mq.addEventListener('change',applyTheme);
 
 /* ---- auth ---- */
@@ -119,6 +119,7 @@ async function authGo(ev){ev.preventDefault();const em_=$('aem').value.trim(),pw
 async function forgot(e){e.preventDefault();const v=$('aem').value.trim(),m=$('amsg');if(!v)return m.textContent='Type your email above first.';
   const r=await sbc.auth.resetPasswordForEmail(v,{redirectTo:location.origin+location.pathname});m.textContent=r.error?r.error.message:'Check your email for a reset link.'}
 async function enter(u){me=u;document.body.classList.remove('needauth');await loadDoc();applyTheme();
-  try{const r=await sbc.from('profiles').select('*').eq('id',me.id).single();prof=r.data;render()}catch(_){}}
+  try{const r=await sbc.from('profiles').select('*').eq('id',me.id).single();prof=r.data;render()}catch(_){}
+  if(!D.coach&&!D.onb)openOnboarding();pushStats();loadFriends()}
 async function logout(){await sbc.auth.signOut();location.reload()}
-sbc.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>{go('more');openAccount(true)},800)});
+sbc.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>{go('me');openAccount(true)},800)});
