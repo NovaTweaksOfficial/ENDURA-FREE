@@ -7,7 +7,7 @@ html,body{background:var(--bg);color:var(--text);font:400 16px/1.4 'Figtree',sys
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 input,textarea,select{font:inherit;color:var(--text);background:var(--chip);border:0;border-radius:14px;padding:14px 16px;width:100%;outline:0}
 input:focus,textarea:focus{box-shadow:0 0 0 2px var(--acc)}
-svg{width:24px;height:24px;fill:currentColor;flex:none}
+svg:not(.leaflet-zoom-animated){width:24px;height:24px;fill:currentColor;flex:none}
 .h1{font:800 34px/1 var(--disp);letter-spacing:-1.2px}
 .h2{font:700 22px/1.15 var(--disp);letter-spacing:-.2px}
 .muted{color:var(--muted)}.small{font-size:14px}.tiny{font-size:12px}
@@ -319,3 +319,5 @@ body{background:var(--bg)}
 .wkstat{text-align:center}.wkstat b{display:block;font:800 26px/1.1 var(--disp)}.wkstat span{color:var(--muted);font-size:14px}
 .wkstat.main b{font-size:60px;letter-spacing:-2px}.wkstat.main span{font-size:16px}
 .wkgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:16px}
+
+.tiles-dark{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
