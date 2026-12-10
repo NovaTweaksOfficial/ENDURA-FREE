@@ -13,7 +13,7 @@ function loadLeaflet(){if(LL)return LL;LL=new Promise((ok,no)=>{const c=document
   const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';s.onload=()=>ok(window.L);s.onerror=()=>{LL=null;no()};document.head.appendChild(s)});return LL}
 async function wkMap(el,pts,live){try{const L=await loadLeaflet();if(!$(el))return null;
   const light=document.documentElement.classList.contains('light'),m=L.map(el,{zoomControl:false,attributionControl:true}).setView(pts.length?pts[pts.length-1]:[39.8,-98.6],pts.length?17:4);
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${light?'light_all':'dark_all'}/{z}/{x}/{y}{r}.png`,{maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(m);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:light?'':'tiles-dark',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m);
   const line=L.polyline(pts,{color:'#6D9EFF',weight:6,opacity:.95,lineJoin:'round'}).addTo(m);
   if(!live&&pts.length>1){m.fitBounds(line.getBounds(),{padding:[30,30]});L.circleMarker(pts[0],{radius:7,color:'#121212',weight:3,fillColor:'#5CC98A',fillOpacity:1}).addTo(m);L.circleMarker(pts[pts.length-1],{radius:7,color:'#121212',weight:3,fillColor:'#FF8A65',fillOpacity:1}).addTo(m)}
   const dot=live?L.circleMarker(pts.length?pts[pts.length-1]:[0,0],{radius:9,color:'#fff',weight:3,fillColor:'#6D9EFF',fillOpacity:1}):null;if(dot&&pts.length)dot.addTo(m);
