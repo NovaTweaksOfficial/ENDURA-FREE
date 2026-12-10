@@ -15,7 +15,7 @@ head='''<!doctype html>
 '''
 css=open('style.css').read()
 body=open('body.html').read()
-js=''.join(open(f).read()+'\n' for f in ['js5-foods.js','js1-core.js','js2-screens.js','js3-add.js','js4-sheets.js','js7-social.js','js6-boot.js'])
+js=''.join(open(f).read()+'\n' for f in ['js5-foods.js','js1-core.js','js2-screens.js','js3-add.js','js4-sheets.js','js7-social.js','js8-walk.js','js6-boot.js'])
 out=head+css+'</style></head>\n'+body.replace('</body>','')+'<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>\n<script>\n'+js+'</script>\n</body></html>\n'
 open('../index.html','w').write(out)
 print(len(out))

@@ -124,7 +124,7 @@ function setAuto(on){localStorage.setItem(AUTOKEY,on?'1':'0');const from=on?sess
 function openReminders(){const p=prof||{};openSheet(shead('Reminders')+`<div class="lgroup" style="background:var(--bg2)">
   <div class="lrow"><span>Daily calorie reminder</span><button id="rc" class="toggle ${p.remind_cal?'on':''}" style="margin-left:auto" onclick="this.classList.toggle('on');savePrefs()"></button></div>
   <div class="lrow"><span class="muted">Time</span><input id="rct" type="time" value="${p.cal_time||'18:00'}" onchange="savePrefs()" style="width:auto;margin-left:auto"></div>
-  <div class="lrow"><span>Weigh-in reminder</span><button id="rw" class="toggle ${p.remind_workout?'on':''}" style="margin-left:auto" onclick="this.classList.toggle('on');savePrefs()"></button></div>
+  <div class="lrow"><span>ENDURA weigh-in reminder</span><button id="rw" class="toggle ${p.remind_workout?'on':''}" style="margin-left:auto" onclick="this.classList.toggle('on');savePrefs()"></button></div>
   <div class="lrow"><span class="muted">Time</span><input id="rwt" type="time" value="${p.workout_time||'08:00'}" onchange="savePrefs()" style="width:auto;margin-left:auto"></div></div>
   <button class="btn full" style="margin-top:16px" onclick="enablePush()">${I('bell')} Turn on notifications</button><button class="btn ghost full" style="margin-top:10px" onclick="testPush()">Send a test</button>
   <p class="small" id="nmsg" style="margin-top:10px"></p><p class="note small" style="margin-top:10px">On iPhone, notifications only work after you tap Share → Add to Home Screen and open ENDURA from its icon.</p>`)}
@@ -141,7 +141,7 @@ function openAbout(){openSheet(shead('About')+`<div class="logo" style="margin-t
 
 /* ---- steps, period, data manager ---- */
 function openSteps(){const st=D.steps||{},ks=Object.keys(st).sort().reverse();
-  openSheet(shead('Steps')+`<div class="grid2" style="gap:10px"><div><label class="f">Steps</label><input id="sv" type="number" inputmode="numeric" step="1" value="${st[today()]??''}" placeholder="0"></div><div><label class="f">Date</label><input id="sd" type="date" value="${today()}" max="${today()}"></div></div>
+  openSheet(shead('Steps')+`<button class="btn full" style="margin-bottom:18px" onclick="openWalk()">👟 Track a walk with GPS</button><div class="grid2" style="gap:10px"><div><label class="f">Steps</label><input id="sv" type="number" inputmode="numeric" step="1" value="${st[today()]??''}" placeholder="0"></div><div><label class="f">Date</label><input id="sd" type="date" value="${today()}" max="${today()}"></div></div>
   <button class="btn full" style="margin-top:16px" onclick="saveSteps()">${I('check')} Save steps</button>
   <div class="sec" style="margin-top:28px"><div class="h2" style="font-size:20px">History</div></div>
   ${ks.length?ks.slice(0,40).map(k=>`<div class="lrow"><span>${pk(k).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span><b style="margin-left:auto;font-weight:500">${fmt(st[k])}</b><button class="pen" style="width:38px;height:38px" onclick="delete D.steps['${k}'];save();openSteps()" aria-label="Delete">${I('trash',18)}</button></div>`).join(''):'<p class="empty">No steps logged yet.</p>'}
@@ -166,3 +166,7 @@ function openDataMgr(){const days=new Set(D.entries.map(e=>e.day)).size;
   <button class="lrow" onclick="exportData()"><span class="ico">${I('file')}</span><span class="grow">Export full backup (JSON)<div class="muted small">Food, weight, body fat, steps, plan</div></span></button>
   <button class="lrow" onclick="$('f-import2').click()"><span class="ico">${I('upload')}</span><span class="grow">Import a backup<div class="muted small">Replaces what's on this account</div></span></button></div>
   <input type="file" id="f-import2" accept="application/json" class="hidden" onchange="closeSheet();importData(event)">`)}
+
+// Weigh-in push reminder is switched on automatically when coaching starts (if the user never set reminders).
+async function autoWeighReminder(){if(!me||!prof||prof.remind_workout)return;
+  const v={remind_workout:true,workout_time:prof.workout_time||'08:00',tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'};try{const r=await sbc.from('profiles').update(v).eq('id',me.id);if(!r.error)prof=Object.assign(prof,v)}catch(_){}}

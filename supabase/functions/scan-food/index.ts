@@ -11,11 +11,11 @@ const json = (body: unknown, status = 200) =>
 const MAX_B64_CHARS = 5_000_000;
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 const BUSY = new Set([429, 500, 502, 503, 504]);
-// Smartest first. If it hasn't answered after DELAY[i] ms, the next model starts racing it.
-const BASE_CHAIN = ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
-// How long to wait for each model before starting the next one in parallel. The weakest (lite) only starts late.
-const DELAY: Record<string, number> = { "gemini-3.1-pro-preview": 15000, "gemini-3.8-flash": 9000, "gemini-3.7-flash": 8000, "gemini-3.6-flash": 9000 };
-const TOTAL_MS = 55_000;
+// Speed plan (measured Dec 2026 on this key): Pro models are always "quota exceeded" on the free tier, so they are skipped.
+// The two smartest fast models start at the same moment; backups join if they haven't answered yet. First good answer wins.
+const BASE_CHAIN = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"];
+const START_AT: Record<string, number> = { "gemini-3.8-flash": 0, "gemini-4-hydrogen": 0, "gemini-3.6-flash": 3500, "gemini-3.7-flash": 6000, "gemini-3.5-flash-lite": 9000 };
+const TOTAL_MS = 30_000;
 // Models that recently said "quota exceeded" or "overloaded" are skipped for a while instead of wasting time.
 const cool = new Map<string, number>();
 const coolFor = (m: string, status: number, detail: string) => cool.set(m, Date.now() + (status === 429 && /quota/i.test(detail) ? 2 * 60_000 : status === 404 ? 60 * 60_000 : 30_000));
@@ -80,19 +80,19 @@ type Parts = Array<Record<string, unknown>>;
 
 async function callOne(model: string, key: string, parts: Parts, outer: AbortSignal, photo: boolean) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const level = model.includes("lite") ? "low" : photo ? (model.includes("pro") ? "high" : "medium") : "low";
+  const level = "low";
   const build = (think: boolean) =>
     JSON.stringify({
       contents: [{ parts }],
       generationConfig: {
         temperature: 0.2,
-        maxOutputTokens: 6144,
+        maxOutputTokens: 3072,
         responseMimeType: "application/json",
         responseSchema: SCHEMA,
         ...(think ? { thinkingConfig: { thinkingLevel: level } } : {}),
       },
     });
-  const limit = model.includes("pro") ? 40_000 : photo ? 30_000 : 22_000;
+  const limit = 26_000;
   const send = (think: boolean) =>
     fetch(url, {
       method: "POST",
@@ -134,34 +134,31 @@ async function callOne(model: string, key: string, parts: Parts, outer: AbortSig
   }
 }
 
-// Start the smartest model now; start the next one if it fails or is slow. First good answer wins.
+// Start each model at its START_AT time (or right away when every running model has failed). First good answer wins.
 function race(chain: string[], key: string, parts: Parts, photo: boolean) {
   return new Promise<{ model: string; result: unknown }>((resolve, reject) => {
     const ctrl = new AbortController();
-    let next = 0, pending = 0, done = false, sawBusy = false, keyBad = false;
-    let timer: number | undefined;
-    const finish = (fn: () => void) => { if (!done) { done = true; clearTimeout(timer); clearTimeout(cap); ctrl.abort(); fn(); } };
+    let started = 0, failed = 0, done = false, sawBusy = false;
+    const timers: number[] = [];
+    const finish = (fn: () => void) => { if (!done) { done = true; timers.forEach(clearTimeout); clearTimeout(cap); ctrl.abort(); fn(); } };
     const cap = setTimeout(() => finish(() => reject(new CallError("timeout", true))), TOTAL_MS);
-    const launch = () => {
-      if (done || next >= chain.length) return;
-      const idx = next++;
-      const m = chain[idx];
-      pending++;
-      clearTimeout(timer);
-      if (next < chain.length) timer = setTimeout(launch, DELAY[m] ?? 8000);
+    const launched = new Set<string>();
+    const launch = (m: string) => {
+      if (done || launched.has(m)) return;
+      launched.add(m); started++;
       callOne(m, key, parts, ctrl.signal, photo)
         .then((r) => finish(() => resolve(r)))
         .catch((e: CallError) => {
-          pending--;
+          failed++;
           if (e.busy) sawBusy = true;
-          if (e.message === "key") keyBad = true;
           if (done) return;
-          if (keyBad) return finish(() => reject(new CallError("key", false)));
-          if (next < chain.length) launch();
-          else if (pending === 0) finish(() => reject(new CallError(sawBusy ? "busy" : "failed", sawBusy)));
+          if (e.message === "key") return finish(() => reject(new CallError("key", false)));
+          // Everything running has failed: start the next waiting model now instead of waiting for its timer.
+          if (failed === started) { const n = chain.find((x) => !launched.has(x)); if (n) launch(n); else finish(() => reject(new CallError(sawBusy ? "busy" : "failed", sawBusy))); }
         });
     };
-    launch();
+    const t0 = START_AT[chain[0]] ?? 0;
+    chain.forEach((m) => { const at = Math.max(0, (START_AT[m] ?? 9000) - t0); at ? timers.push(setTimeout(() => launch(m), at)) : launch(m); });
   });
 }
 
@@ -199,9 +196,9 @@ Deno.serve(async (req: Request) => {
   } catch (e) {
     const ce = e as CallError;
     console.error("Scan failed", ce.message, `${Date.now() - t0}ms`);
-    if (ce.message === "key") return json({ error: "Gemini rejected the API key" }, 502);
+    if (ce.message === "key") return json({ error: "The AI key was rejected" }, 502);
     return json(
-      { error: ce.busy ? "Gemini is busy right now. Give it a few seconds and try again." : "Gemini request failed" },
+      { error: ce.busy ? "ENDURA AI is busy right now. Give it a few seconds and try again." : "ENDURA AI could not read that. Try again." },
       ce.busy ? 503 : 502,
     );
   }

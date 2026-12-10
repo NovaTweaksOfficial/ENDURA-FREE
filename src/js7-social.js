@@ -6,22 +6,44 @@ function xpInfo(){const days=new Set(D.entries.map(e=>e.day));let onT=0,wd=0;day
 
 /* ---- coach ---- */
 function coachCtx(){const t=today(),T=dayT(t),G=tgt(t),tr=trend(),c=D.coach,e=eta(),x=xpInfo();
-  const r1_=n=>Math.round(n*10)/10;
-  return{name:prof?prof.username:undefined,now:new Date().toLocaleString(),
-    goal:c?{type:GL[c.goal][1],pace_lb_per_week:c.pace,start_weight_lb:c.startW,goal_weight_lb:c.tw,started:c.start,sex:c.sex==='m'?'male':'female',estimated_tdee:c.tdee}:'not set yet',
+  const r1_=n=>Math.round(n*10)/10,lw=D.weights.length?D.weights[D.weights.length-1]:null,st=D.steps||{},ch=c?checkIn():null;
+  return{name:S.owner?'Nova':(prof?prof.username:undefined),now:new Date().toLocaleString(undefined,{weekday:'long',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),
+    goal:c?{type:GL[c.goal][1],pace_lb_per_week:c.pace,start_weight_lb:c.startW,goal_weight_lb:c.tw,started:c.start,sex:c.sex==='m'?'male':'female',estimated_tdee:c.tdee,last_plan_change:c.adj||null}:'not set yet',
+    weekly_plan:D.prog.map((d,i)=>`${DN[i]} ${fmt(d.cal)} kcal ${Math.round(d.p)}P ${Math.round(d.f)}F ${Math.round(d.c)}C`).join('; '),
     targets_today:{kcal:Math.round(G.cal),protein_g:Math.round(G.p),fat_g:Math.round(G.f),carbs_g:Math.round(G.c)},
     eaten_today:{kcal:Math.round(T.cal),protein_g:r1_(T.p),fat_g:r1_(T.f),carbs_g:r1_(T.c)},
-    left_today:{kcal:Math.round(G.cal-T.cal),protein_g:Math.round(G.p-T.p)},
+    left_today:{kcal:Math.round(G.cal-T.cal),protein_g:Math.round(G.p-T.p),fat_g:Math.round(G.f-T.f),carbs_g:Math.round(G.c-T.c)},
     foods_today:dayE(t).sort((a,b)=>a.t-b.t).map(e=>{const m=em(e);return `${Math.floor(e.t/60)}:${pad(e.t%60)} ${e.name} (${r1(e.qty)} ${e.unit}) ${Math.round(m.cal)} kcal, ${Math.round(m.p)}g P`}),
-    last_7_days:[...Array(7)].map((_,i)=>{const k=addD(t,i-7),d=dayT(k);return{day:k,kcal:Math.round(d.cal),protein_g:Math.round(d.p),target:Math.round(tgt(k).cal),logged:d.cal>0}}),
-    weight:{latest_lb:lastW(),trend_lb:tr[t]!=null?r1_(tr[t]):null,rate_lb_per_week:rate()!=null?r1_(rate()):null,weigh_ins_last_14_days:D.weights.filter(w=>w.day>=addD(t,-14)).length,projected_goal_date:e&&e.date?e.date.toDateString():null},
-    expenditure_kcal:expend().v,expenditure_from_data:expend().data,water_glasses_today:(D.water||{})[t]||0,logging_streak_days:x.st}}
+    last_14_days:[...Array(14)].map((_,i)=>{const k=addD(t,i-14),d=dayT(k);return d.cal>0?`${k}: ${Math.round(d.cal)}/${Math.round(tgt(k).cal)} kcal, ${Math.round(d.p)}g P${st[k]!=null?', '+st[k]+' steps':''}`:`${k}: not logged`}),
+    frequent_foods:Object.entries(D.entries.slice(-150).reduce((a,e)=>(a[e.name]=(a[e.name]||0)+1,a),{})).sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]),
+    weight:{latest_lb:lw?+lw.v:null,latest_day:lw?lw.day:null,trend_lb:tr[t]!=null?r1_(tr[t]):null,rate_lb_per_week:rate()!=null?r1_(rate()):null,projected_goal_date:e&&e.date?e.date.toDateString():null,
+      weigh_ins_last_21_days:D.weights.filter(w=>w.day>=addD(t,-21)).map(w=>`${w.day} ${w.v}`)},
+    weighed_in_today:!!(lw&&lw.day===t),days_since_weigh_in:lw?Math.round((pk(t)-pk(lw.day))/864e5):null,
+    body_fat_pct:(()=>{const b=D.bf||{},k=Object.keys(b).sort().pop();return k?{[k]:b[k]}:null})(),
+    steps_last_7_days:[...Array(7)].map((_,i)=>{const k=addD(t,i-6);return st[k]!=null?`${k}: ${st[k]}`:null}).filter(Boolean),
+    recent_walks:(D.walks||[]).slice(-5).map(w=>`${w.day}: ${w.mi.toFixed(2)} mi, ${w.steps} steps, ${Math.round(w.dur/60)} min`),
+    weekly_check_in:ch?ch.msg.replace(/<[^>]+>/g,''):null,
+    expenditure_kcal:expend().v,expenditure_from_data:expend().data,water_glasses_today:(D.water||{})[t]||0,logging_streak_days:x.st,level:x.lv,
+    memory:D.mem||[]}}
+function coachErr(r){return r.error?r.error.context&&r.error.context.json?r.error.context.json().then(c=>{throw new Error(c.error)},()=>{throw new Error('ENDURA is busy right now. Try again in a few seconds.')}):Promise.reject(new Error('ENDURA is busy right now. Try again in a few seconds.')):Promise.resolve()}
+function takeReply(d){const m={role:'model',text:d.reply||'Sorry, I could not answer that. Try again.'};if(d.plan)m.plan=d.plan;
+  if(d.remember){D.mem=(D.mem||[]).filter(x=>x!==d.remember).concat(d.remember).slice(-15)}return m}
 async function askCoach(q){q=(q||'').trim();if(!q||S.coachBusy)return;D.chat=(D.chat||[]).concat({role:'user',text:q}).slice(-40);S.coachBusy=1;S.cview='chat';saveLocal();render();
-  try{const r=await sbc.functions.invoke('coach',{body:{messages:D.chat.slice(-12),ctx:coachCtx()}});let msg=r.data&&r.data.reply;
-    if(r.error){try{msg=null;const c=await r.error.context.json();throw new Error(c.error)}catch(e){throw e}}
-    D.chat.push({role:'model',text:msg||'Sorry, I could not answer that. Try again.'})}
-  catch(e){D.chat.push({role:'model',text:(e&&e.message)||'The coach is busy right now. Try again in a few seconds.'})}
+  try{const r=await sbc.functions.invoke('coach',{body:{messages:D.chat.slice(-14).map(m=>({role:m.role,text:m.text+(m.plan?`\n[Suggested plan: ${m.plan.calories} kcal, ${m.plan.protein_g}P ${m.plan.fat_g}F ${m.plan.carbs_g}C — ${m.applied?'user applied it':'not applied'}]`:'')})),ctx:coachCtx()}});
+    await coachErr(r);D.chat.push(takeReply(r.data))}
+  catch(e){D.chat.push({role:'model',text:(e&&e.message)||'ENDURA is busy right now. Try again in a few seconds.'})}
   S.coachBusy=0;save()}
+// Apply a plan the coach suggested: every day's targets, plus goal, goal weight and pace if it changed them.
+function applyPlan(i){const m=(D.chat||[])[i];if(!m||!m.plan)return;const p=m.plan,n={cal:p.calories,p:p.protein_g,f:p.fat_g,c:p.carbs_g};
+  D.prog=D.prog.map(()=>({...n}));D.progName='ENDURA Plan';D.progStart=today();
+  if(!D.coach&&(p.goal||p.goal_weight_lb))D.coach={goal:p.goal||'maintain',pace:p.pace_lb_per_week||0,startW:lastW()||p.goal_weight_lb,tw:p.goal_weight_lb||null,start:today(),sex:'m',tdee:expend().v,adj:today()};
+  if(D.coach){if(p.goal)D.coach.goal=p.goal;if(p.goal_weight_lb)D.coach.tw=p.goal_weight_lb;if(p.pace_lb_per_week!=null)D.coach.pace=p.pace_lb_per_week;D.coach.adj=today()}
+  m.applied=1;D.tip=null;save();toast(`New plan: ${fmt(n.cal)} kcal a day ✓`)}
+function skipPlan(i){const m=(D.chat||[])[i];if(m){m.applied=-1;save()}}
+// After the setup questions, ENDURA reviews the calculated plan and may suggest a better one.
+async function reviewPlan(a){try{const ctx=coachCtx();ctx.setup={answers:{goal:a.goal,sex:a.sex==='m'?'male':'female',age:a.age,height:`${a.ft} ft ${a.in} in`,weight_lb:a.wt,activity_multiplier:a.act,pace_lb_per_week:a.pace||0,goal_weight_lb:a.tw||null},calculated_plan:D.prog[0]};
+  const r=await sbc.functions.invoke('coach',{body:{mode:'review',ctx}});await coachErr(r);D.chat=(D.chat||[]).concat(takeReply(r.data)).slice(-40);save();
+  toast(r.data.plan?'ENDURA has a suggestion for your plan. Open Coach.':'ENDURA reviewed your plan ✓')}catch(_){}}
 async function loadTip(){if(S.tipBusy===today())return;S.tipBusy=today();
   try{const r=await sbc.functions.invoke('coach',{body:{mode:'tip',ctx:coachCtx()}});if(r.data&&r.data.reply){D.tip={day:today(),text:r.data.reply};saveLocal();const el=$('tiptext');if(el)el.textContent=D.tip.text}}
   catch(_){const el=$('tiptext');if(el)el.textContent='Tap to ask your coach anything about your plan.'}}
@@ -40,7 +62,7 @@ function rOnb(){const qs=CQ.filter(x=>!x.only||x.only.includes(OB.a.goal)),q=qs[
 function onbSet(j){const qs=CQ.filter(x=>!x.only||x.only.includes(OB.a.goal)),q=qs[OB.i];let v;
   if(q.o)v=q.o[j][1];else{v=+$('obn').value;if(!(v>0)&&!(q.k==='in'&&v===0))return toast('Enter a number');if(q.k==='tw'&&OB.a.goal==='lose'&&v>=OB.a.wt)return toast('Your goal should be below your current weight');if(q.k==='tw'&&OB.a.goal==='gain'&&v<=OB.a.wt)return toast('Your goal should be above your current weight')}
   OB.a[q.k]=v;OB.i++;const nq=CQ.filter(x=>!x.only||x.only.includes(OB.a.goal));if(OB.i<nq.length)return rOnb();
-  cq={i:0,a:OB.a};cqDone(true);D.onb=1;save();
+  cq={i:0,a:OB.a};const ans={...OB.a};cqDone(true);D.onb=1;save();reviewPlan(ans);autoWeighReminder();
   const G=D.prog[0],e=eta();
   $('onb').innerHTML=`<div class="onbbar"><i style="width:100%"></i></div><div class="reveal"><p class="muted" style="font-size:18px">Your daily target</p><div class="kcal">${fmt(G.cal)}</div><p class="muted" style="font-size:18px">calories a day</p>
    <div class="mprev" style="margin:26px 0"><div><b style="color:var(--pro)">${G.p}g</b><span>protein</span></div><div><b style="color:var(--carb)">${G.c}g</b><span>carbs</span></div><div><b style="color:var(--fat)">${G.f}g</b><span>fat</span></div><div><b>8</b><span>glasses water</span></div></div>
