@@ -9,6 +9,8 @@ Created by **Nova**.
 ## Features
 
 - **Home**: calorie ring, macros, daily AI coach tip, goal progress with a predicted finish date, water, quick weigh-in, plus a full dashboard: weekly nutrition (consumed/remaining), expenditure and weight trend, weigh-in and food-logging habits, scale weight and body fat, today's nutrition, steps, period tracking and a nutrition data manager (CSV/JSON export)
+- **Steps & walks**: tap Steps, press Start, allow location and motion, and ENDURA tracks your steps, miles, time and route on a live map
+- **ENDURA AI coach**: knows your data, reminds you to weigh in, and can change your calories, macros, goal and pace (you tap Apply); remembers things you tell it
 - **Coach**: chat with an AI coach that sees your food log, targets and weight trend; your plan, weekly check-in, weight chart with goal line and projection
 - **Friends**: add friends by username, XP leaderboard, see friends' progress (only what they choose to share)
 - **Onboarding**: goal setup on first sign-in that builds calories, macros and a goal date

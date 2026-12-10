@@ -301,3 +301,21 @@ body{background:var(--bg)}
 .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .mcard .v>span{overflow:hidden;text-overflow:ellipsis}
 .mcard.nut .v{font-size:22px}.mcard.nut .v small{font-size:13px}
+
+/* v3.2: weigh-in nudge, plan cards, walk tracker */
+.nudge{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--acc2);border-radius:var(--r);padding:16px;margin:16px 0 4px}
+.nudge .ic{font-size:26px;line-height:1}.nudge b{font-weight:700}.nudge p{margin-top:2px;line-height:1.4;color:var(--muted)}.nudge input{max-width:110px}
+.plancard{align-self:flex-start;max-width:92%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:-2px 0 6px}
+.plancard .pcal{font:800 34px/1.1 var(--disp);margin-top:8px}.plancard .pcal small{font:500 15px Figtree,sans-serif;color:var(--muted);margin-left:6px}
+.plancard .pmac{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-weight:600;font-size:15px}
+#walk{position:fixed;inset:0;z-index:60;background:var(--bg);padding:calc(16px + var(--top)) 20px calc(24px + var(--safe));overflow-y:auto;display:none}
+#walk.on{display:block}
+.wkmap{height:300px;border-radius:var(--r);overflow:hidden;background:var(--card);margin-top:18px;position:relative;z-index:0}
+.wkmap .leaflet-control-attribution{font-size:10px;background:#0008;color:#ccc}.wkmap .leaflet-control-attribution a{color:#ddd}
+.startb{margin-top:18px;padding:20px;font-size:21px;background:var(--cal);color:#0d1730}
+.wklive{position:fixed;inset:0;display:flex;flex-direction:column}
+.wkmap.big{flex:1;height:auto;margin:0;border-radius:0}
+.wkpanel{background:var(--bg);border-radius:26px 26px 0 0;margin-top:-24px;position:relative;z-index:2;padding:22px 20px calc(20px + var(--safe))}
+.wkstat{text-align:center}.wkstat b{display:block;font:800 26px/1.1 var(--disp)}.wkstat span{color:var(--muted);font-size:14px}
+.wkstat.main b{font-size:60px;letter-spacing:-2px}.wkstat.main span{font-size:16px}
+.wkgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:16px}

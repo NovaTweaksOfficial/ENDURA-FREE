@@ -1,6 +1,6 @@
 /* ===== ENDURA 2 · core ===== */
 const SB_URL='https://bubcrqpdatpekpmxrqsx.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ1YmNycXBkYXRwZWtwbXhycXN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1ODI1MzksImV4cCI6MjEwOTE1ODUzOX0.Wyd0Fo0G5DtX8C0xBA9RJbckALh93YAwZoUe63T8a74';
-const VERSION='3.1.0';
+const VERSION='3.2.0';
 const P={dash:'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
 food:'M12 7c-1.5-1.3-3.4-1.8-5.2-1.2C4 6.7 3 9.6 3.4 12.6c.5 3.8 2.8 8.4 5.8 8.4 1.1 0 1.8-.6 2.8-.6s1.7.6 2.8.6c3 0 5.3-4.6 5.8-8.4.4-3-.6-5.9-3.4-6.8C15.4 5.2 13.5 5.7 12 7zm.4-1.6c.2-1.9 1.5-3.4 3.4-3.9-.1 1.9-1.5 3.5-3.4 3.9z',
 plus:'M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z',
@@ -120,6 +120,7 @@ async function forgot(e){e.preventDefault();const v=$('aem').value.trim(),m=$('a
   const r=await sbc.auth.resetPasswordForEmail(v,{redirectTo:location.origin+location.pathname});m.textContent=r.error?r.error.message:'Check your email for a reset link.'}
 async function enter(u){me=u;document.body.classList.remove('needauth');await loadDoc();applyTheme();
   try{const r=await sbc.from('profiles').select('*').eq('id',me.id).single();prof=r.data;render()}catch(_){}
-  if(!D.coach&&!D.onb)openOnboarding();pushStats();loadFriends()}
+  if(!D.coach&&!D.onb)openOnboarding();pushStats();loadFriends();
+  sbc.rpc('am_i_owner').then(r=>{if(r.data===true){S.owner=1;render()}}).catch(()=>{})}
 async function logout(){await sbc.auth.signOut();location.reload()}
 sbc.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>{go('me');openAccount(true)},800)});

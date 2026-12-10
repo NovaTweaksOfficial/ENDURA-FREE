@@ -35,7 +35,7 @@ function track(v,t,color,pre){const W=v=>Math.max(0,Math.min(v/t,1.25))/1.25*100
 /* ---- home ---- */
 function rHome(){
   const t=today(),T=dayT(t),G=tgt(t),left=Math.round(G.cal-T.cal),over=left<0,pct=Math.min(1,T.cal/G.cal),x=xpInfo();
-  const h=new Date().getHours(),un=prof?prof.username:(me?me.email.split('@')[0]:'');
+  const h=new Date().getHours(),un=S.owner?'Nova':prof?prof.username:(me?me.email.split('@')[0]:'');
   const R=46,C=2*Math.PI*R;
   const ring=`<div class="hero ${over?'over':''}"><svg viewBox="0 0 100 100">
     <circle cx="50" cy="50" r="${R}" fill="none" stroke="var(--chip)" stroke-width="7"/>
@@ -56,9 +56,10 @@ function rHome(){
   const wk=[...Array(7)].map((_,i)=>addD(t,i-6)),logged=wk.filter(k=>dayT(k).cal>0),avg=logged.length?logged.reduce((a,k)=>a+dayT(k).cal,0)/logged.length:0,onT=logged.filter(k=>dayT(k).cal<=tgt(k).cal*1.05&&k!==t).length;
   $('s-home').innerHTML=`<div class="greet"><div><div class="h1">${h<12?'Good morning':h<18?'Good afternoon':'Good evening'}${un?`, ${esc(un)}`:''}</div>
     <div class="sub" style="margin-top:8px">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}${x.st?`<span class="streak">🔥 ${x.st}-day streak</span>`:''}</div></div>
-    <button class="avbtn" onclick="go('me')" aria-label="Profile">${esc((un||'?')[0].toUpperCase())}</button></div>
+    <button class="avbtn" onclick="go('me')" aria-label="Profile">${S.owner?'👑':esc((un||'?')[0].toUpperCase())}</button></div>
+  ${weighNudge(t)}
   ${ring}<div class="macro3">${m3}</div>
-  <button class="tipcard" onclick="go('coach');S.cview='chat';render()"><span class="ic">${I('spk',20)}</span><span><p id="tiptext">${tip?esc(tip):D.entries.length?'Getting today\'s tip from your coach…':'Log your first meal and your coach will start giving you tips based on what you eat.'}</p><small>Coach · tap to chat</small></span></button>
+  <button class="tipcard" onclick="go('coach');S.cview='chat';render()"><span class="ic">${I('spk',20)}</span><span><p id="tiptext">${tip?esc(tip):D.entries.length?'ENDURA is looking at your day…':'Log your first meal and your coach will start giving you tips based on what you eat.'}</p><small>ENDURA · tap to chat</small></span></button>
   ${goal}
   <div class="grid2" style="margin-top:14px">
    <div class="card"><div class="row sp"><span class="muted small">Water</span><b>${wc}/8</b></div><div class="water">${[...Array(8)].map((_,i)=>`<button class="${i<wc?'on':''}" onclick="setWater(${i+1===wc?i:i+1})" aria-label="${i+1} glasses"></button>`).join('')}</div></div>
@@ -107,13 +108,18 @@ function dash(t,wk,logged,avg,onT,now){
   const nut=sec('Nutrition',`<span class="muted small">Today</span>`)+`<div class="grid2">${MC.map(([m,n,c,u])=>`<button class="card mcard nut tap" onclick="go('log')"><div class="t">${n}</div><div class="s">${fmt(Math.max(G[m]-T[m],0))} ${u} left</div><div style="margin-top:22px">${track(T[m],G[m],c)}</div><div class="v"><span>${fmt(T[m])}<small>/ ${fmt(G[m])}${m==='cal'?'':' g'}</small></span></div></button>`).join('')}</div>`;
   // general
   const st=D.steps||{},wk7=[...Array(7)].map((_,i)=>addD(t,i-6)),mx=Math.max(10000,...wk7.map(k=>st[k]||0)),stT=st[t];
-  const stepsC=mcard('Steps',stT!=null?'Today':'Tap to log',`<div class="stepbars">${wk7.map(k=>`<i style="height:${(st[k]||0)/mx*100}%;${st[k]?'':'background:var(--chip)'}"></i>`).join('')}</div>`,stT!=null?fmt(stT):'—','steps','openSteps()');
+  const stepsC=mcard('Steps',stT!=null?'Today · tap to track':'Tap to track a walk',`<div class="stepbars">${wk7.map(k=>`<i style="height:${(st[k]||0)/mx*100}%;${st[k]?'':'background:var(--chip)'}"></i>`).join('')}</div>`,stT!=null?fmt(stT):'—','steps','openWalk()');
   let perC='';if(showPeriod()){const ps=[...(D.period||[])].sort(),lp=ps[ps.length-1],ago=lp?Math.round((pk(t)-pk(lp))/864e5):null,inP=k=>ps.some(p=>k>=p&&k<=addD(p,4));
     perC=mcard('Period','Last 30 days',`<div class="dots pe">${last30(t).map(k=>`<i class="${inP(k)?'on':''}"></i>`).join('')}</div>`,ago==null?'—':ago===0?'Today':ago,ago?'days ago':'','openPeriod()')}
   const general=sec('General')+`<div class="grid2">${stepsC}${perC}</div>`;
   const more=sec('More')+`<button class="card lrow tap" style="width:100%;border:0;padding:18px 20px" onclick="openDataMgr()"><span class="ico">${I('food')}</span><span class="grow" style="text-align:left"><div>Nutrition Data Manager</div><div class="muted small">Export or import everything you've logged</div></span>${I('chev')}</button>`;
   return weekly+insights+habits+body+nut+general+more;
 }
+// ENDURA reminds you to weigh in: shows until you log today's weight (or dismiss it for the day).
+function weighNudge(t){if(!me||D.weights.some(w=>w.day===t)||(D.nudgeOff===t))return '';const lw=D.weights.length?D.weights[D.weights.length-1].day:null,gap=lw?Math.round((pk(t)-pk(lw))/864e5):null,h=new Date().getHours();
+  const msg=gap==null?"Step on the scale and log your weight so I can track your trend and tune your plan.":gap>=3?`It's been ${gap} days since your last weigh-in. Hop on the scale so I can keep your plan accurate.`:h<12?"Morning! Weigh in now: after the bathroom, before you eat or drink.":"You haven't weighed in today. Log it now, or first thing tomorrow morning.";
+  return `<div class="nudge"><span class="ic">⚖️</span><div class="grow"><b>ENDURA</b><p>${msg}</p><div class="row" style="gap:8px;margin-top:10px"><input id="nw" type="number" inputmode="decimal" step="0.1" placeholder="lb" style="padding:11px 14px;font-size:18px"><button class="btn" style="padding:11px 18px" onclick="nudgeSave()">Save</button></div></div><button class="ibtn" style="width:34px;height:34px" onclick="D.nudgeOff=today();save()" aria-label="Dismiss">${I('x',16)}</button></div>`}
+function nudgeSave(){const v=+$('nw').value;if(!(v>40&&v<900))return toast('Enter your weight in pounds');D.weights=D.weights.filter(w=>w.day!==today());D.weights.push({day:today(),v});D.weights.sort((a,b)=>a.day.localeCompare(b.day));D.tip=null;S.tipBusy=0;save();toast('Weight saved ✓ ENDURA updated your trend')}
 function setWater(n){D.water=D.water||{};D.water[today()]=n;save()}
 function quickW(){const v=+$('hw').value;if(!(v>40&&v<900))return toast('Enter your weight in pounds');D.weights=D.weights.filter(w=>w.day!==today());D.weights.push({day:today(),v});D.weights.sort((a,b)=>a.day.localeCompare(b.day));save();toast('Weight saved ✓')}
 
@@ -141,15 +147,22 @@ addEventListener('scroll',()=>{const b=$('daybar');if(b&&S.tab==='log')b.classLi
 /* ---- coach (chat + plan) ---- */
 const GL={lose:['LOSE','Lose weight'],gain:['GAIN','Gain weight'],build:['BUILD','Build muscle'],maintain:['HOLD','Stay the same']};
 function rCoach(){const v=S.cview||'chat';
-  $('s-coach').innerHTML=`<div class="top" style="margin-bottom:12px"><div class="h1">Coach</div>${v==='chat'&&(D.chat||[]).length?`<button class="ibtn" onclick="D.chat=[];save()" aria-label="Clear chat">${I('trash',20)}</button>`:''}</div>
+  $('s-coach').innerHTML=`<div class="top" style="margin-bottom:12px"><div class="h1">ENDURA <span class="muted" style="font:500 18px Figtree,sans-serif">coach</span></div>${v==='chat'&&(D.chat||[]).length?`<button class="ibtn" onclick="D.chat=[];save()" aria-label="Clear chat">${I('trash',20)}</button>`:''}</div>
   <div class="segbar"><button class="${v==='chat'?'on':''}" onclick="S.cview='chat';render()">Chat</button><button class="${v==='plan'?'on':''}" onclick="S.cview='plan';render()">Your plan</button></div><div id="cbody"></div>`;
   v==='chat'?rChat():rPlan()}
+function planCard(p,i,ap){const cur=tgt(today());
+  return `<div class="plancard"><div class="row sp"><b>${ap===1?'Plan applied ✓':ap===-1?'Suggestion skipped':'ENDURA suggests a new plan'}</b>${ap?'':`<span class="muted small">now ${fmt(cur.cal)}</span>`}</div>
+   <div class="pcal">${fmt(p.calories)}<small>kcal a day</small></div>
+   <div class="pmac"><span style="color:var(--pro)">${p.protein_g}g protein</span><span style="color:var(--fat)">${p.fat_g}g fat</span><span style="color:var(--carb)">${p.carbs_g}g carbs</span></div>
+   ${p.goal||p.goal_weight_lb||p.pace_lb_per_week!=null?`<p class="muted small" style="margin-top:6px">${[p.goal?GL[p.goal][1]:'',p.goal_weight_lb?'goal '+p.goal_weight_lb+' lb':'',p.pace_lb_per_week?p.pace_lb_per_week+' lb a week':''].filter(Boolean).join(' · ')}</p>`:''}
+   ${p.reason?`<p class="small" style="margin-top:8px">${esc(p.reason)}</p>`:''}
+   ${ap?'':`<div class="row" style="gap:10px;margin-top:12px"><button class="btn full" style="padding:13px" onclick="applyPlan(${i})">${I('check')} Apply</button><button class="btn ghost" style="padding:13px 18px;white-space:nowrap" onclick="skipPlan(${i})">Not now</button></div>`}</div>`}
 function rChat(){const msgs=D.chat||[],un=prof?prof.username:'';
-  const quick=['What should I eat for dinner?','Why isn\'t my weight moving?','How am I doing this week?','High-protein snack ideas','Plan tomorrow\'s meals for me'];
-  $('cbody').innerHTML=`<div class="chat" id="chat">${msgs.length?'':`<div class="bub ai">Hey${un?' '+esc(un):''}! I'm your ENDURA coach. I can see your food log, targets and weight trend, so ask me anything: what to eat, why the scale moved, or how to hit your protein.</div>`}${msgs.map(m=>`<div class="bub ${m.role==='user'?'me':'ai'}">${esc(m.text)}</div>`).join('')}${S.coachBusy?'<div class="bub ai typing"><span class="spin" style="width:16px;height:16px;vertical-align:-3px"></span>  Thinking…</div>':''}</div>
+  const quick=['How am I doing this week?','Should my calories change?','What should I eat for dinner?','Why isn\'t my weight moving?','Raise my protein','Plan tomorrow\'s meals for me'];
+  $('cbody').innerHTML=`<div class="chat" id="chat">${msgs.length?'':`<div class="bub ai">Hey${S.owner?' Nova 👑':un?' '+esc(un):''}! I'm ENDURA, your coach. I can see your food log, targets, weight trend and steps. Ask me anything, or tell me what changed and I'll update your calories and macros.</div>`}${msgs.map((m,i)=>`<div class="bub ${m.role==='user'?'me':'ai'}">${esc(m.text)}</div>${m.plan?planCard(m.plan,i,m.applied):''}`).join('')}${S.coachBusy?'<div class="bub ai typing"><span class="spin" style="width:16px;height:16px;vertical-align:-3px"></span>  ENDURA is thinking…</div>':''}</div>
   <div class="qchips">${quick.map(q=>`<button onclick="askCoach(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div>
-  <div class="ask"><textarea id="cq" rows="1" placeholder="Ask your coach…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askCoach(this.value)}"></textarea><button class="send" onclick="askCoach($('cq').value)" aria-label="Send">${I('up',22)}</button></div>
-  <p class="muted tiny" style="margin-top:10px">Coach replies come from AI and can be wrong. It isn't medical advice.</p>`;
+  <div class="ask"><textarea id="cq" rows="1" placeholder="Ask ENDURA…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askCoach(this.value)}"></textarea><button class="send" onclick="askCoach($('cq').value)" aria-label="Send">${I('up',22)}</button></div>
+  <p class="muted tiny" style="margin-top:10px">ENDURA is an AI coach and can be wrong. It isn't medical advice.</p>`;
   const c=$('chat');c&&c.lastElementChild&&msgs.length&&setTimeout(()=>window.scrollTo({top:document.body.scrollHeight}),30)}
 function rPlan(){
   const c=D.coach,pg=D.prog,mx=Math.max(...pg.map(d=>d.p*4+d.f*9+d.c*4),1),e=eta();
@@ -192,7 +205,7 @@ function rMe(){
   <input type="file" id="f-import" accept="application/json" class="hidden" onchange="importData(event)">
   <div class="sec"><div class="h2">Other</div></div>
   <div class="lgroup">${li('info','About ENDURA','openAbout()')}${li('out','Sign out','logout()')}</div>
-  <p class="ver">ENDURA ${VERSION}</p><p class="credit">Created by Nova</p>`;
+  ${S.owner?'<p class="credit" style="color:var(--fat)">👑 Owner account</p>':''}<p class="ver">ENDURA ${VERSION}</p><p class="credit">Created by Nova</p>`;
 }
 function setTheme(t){D.set=D.set||{};D.set.theme=t;applyTheme();save()}
 function exportData(){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));a.href=u;a.download='endura-data-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('Exported your data')}

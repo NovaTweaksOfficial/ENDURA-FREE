@@ -314,6 +314,24 @@ body{background:var(--bg)}
 .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .mcard .v>span{overflow:hidden;text-overflow:ellipsis}
 .mcard.nut .v{font-size:22px}.mcard.nut .v small{font-size:13px}
+
+/* v3.2: weigh-in nudge, plan cards, walk tracker */
+.nudge{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--acc2);border-radius:var(--r);padding:16px;margin:16px 0 4px}
+.nudge .ic{font-size:26px;line-height:1}.nudge b{font-weight:700}.nudge p{margin-top:2px;line-height:1.4;color:var(--muted)}.nudge input{max-width:110px}
+.plancard{align-self:flex-start;max-width:92%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:-2px 0 6px}
+.plancard .pcal{font:800 34px/1.1 var(--disp);margin-top:8px}.plancard .pcal small{font:500 15px Figtree,sans-serif;color:var(--muted);margin-left:6px}
+.plancard .pmac{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-weight:600;font-size:15px}
+#walk{position:fixed;inset:0;z-index:60;background:var(--bg);padding:calc(16px + var(--top)) 20px calc(24px + var(--safe));overflow-y:auto;display:none}
+#walk.on{display:block}
+.wkmap{height:300px;border-radius:var(--r);overflow:hidden;background:var(--card);margin-top:18px;position:relative;z-index:0}
+.wkmap .leaflet-control-attribution{font-size:10px;background:#0008;color:#ccc}.wkmap .leaflet-control-attribution a{color:#ddd}
+.startb{margin-top:18px;padding:20px;font-size:21px;background:var(--cal);color:#0d1730}
+.wklive{position:fixed;inset:0;display:flex;flex-direction:column}
+.wkmap.big{flex:1;height:auto;margin:0;border-radius:0}
+.wkpanel{background:var(--bg);border-radius:26px 26px 0 0;margin-top:-24px;position:relative;z-index:2;padding:22px 20px calc(20px + var(--safe))}
+.wkstat{text-align:center}.wkstat b{display:block;font:800 26px/1.1 var(--disp)}.wkstat span{color:var(--muted);font-size:14px}
+.wkstat.main b{font-size:60px;letter-spacing:-2px}.wkstat.main span{font-size:16px}
+.wkgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:16px}
 </style></head>
 <body class="needauth">
 <div id="auth"><div class="abox">
@@ -363,6 +381,7 @@ body{background:var(--bg)}
 </div>
 
 <div id="onb"></div>
+<div id="walk"></div>
 <div class="scrim" id="scrim" onclick="closeSheet()"></div>
 <div class="sheet" id="sheet"></div>
 <input type="file" id="f-photo" accept="image/*" class="hidden">
@@ -386,7 +405,7 @@ const FOODS=[
 
 /* ===== ENDURA 2 · core ===== */
 const SB_URL='https://bubcrqpdatpekpmxrqsx.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ1YmNycXBkYXRwZWtwbXhycXN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1ODI1MzksImV4cCI6MjEwOTE1ODUzOX0.Wyd0Fo0G5DtX8C0xBA9RJbckALh93YAwZoUe63T8a74';
-const VERSION='3.1.0';
+const VERSION='3.2.0';
 const P={dash:'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
 food:'M12 7c-1.5-1.3-3.4-1.8-5.2-1.2C4 6.7 3 9.6 3.4 12.6c.5 3.8 2.8 8.4 5.8 8.4 1.1 0 1.8-.6 2.8-.6s1.7.6 2.8.6c3 0 5.3-4.6 5.8-8.4.4-3-.6-5.9-3.4-6.8C15.4 5.2 13.5 5.7 12 7zm.4-1.6c.2-1.9 1.5-3.4 3.4-3.9-.1 1.9-1.5 3.5-3.4 3.9z',
 plus:'M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z',
@@ -506,7 +525,8 @@ async function forgot(e){e.preventDefault();const v=$('aem').value.trim(),m=$('a
   const r=await sbc.auth.resetPasswordForEmail(v,{redirectTo:location.origin+location.pathname});m.textContent=r.error?r.error.message:'Check your email for a reset link.'}
 async function enter(u){me=u;document.body.classList.remove('needauth');await loadDoc();applyTheme();
   try{const r=await sbc.from('profiles').select('*').eq('id',me.id).single();prof=r.data;render()}catch(_){}
-  if(!D.coach&&!D.onb)openOnboarding();pushStats();loadFriends()}
+  if(!D.coach&&!D.onb)openOnboarding();pushStats();loadFriends();
+  sbc.rpc('am_i_owner').then(r=>{if(r.data===true){S.owner=1;render()}}).catch(()=>{})}
 async function logout(){await sbc.auth.signOut();location.reload()}
 sbc.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>{go('me');openAccount(true)},800)});
 
@@ -547,7 +567,7 @@ function track(v,t,color,pre){const W=v=>Math.max(0,Math.min(v/t,1.25))/1.25*100
 /* ---- home ---- */
 function rHome(){
   const t=today(),T=dayT(t),G=tgt(t),left=Math.round(G.cal-T.cal),over=left<0,pct=Math.min(1,T.cal/G.cal),x=xpInfo();
-  const h=new Date().getHours(),un=prof?prof.username:(me?me.email.split('@')[0]:'');
+  const h=new Date().getHours(),un=S.owner?'Nova':prof?prof.username:(me?me.email.split('@')[0]:'');
   const R=46,C=2*Math.PI*R;
   const ring=`<div class="hero ${over?'over':''}"><svg viewBox="0 0 100 100">
     <circle cx="50" cy="50" r="${R}" fill="none" stroke="var(--chip)" stroke-width="7"/>
@@ -568,9 +588,10 @@ function rHome(){
   const wk=[...Array(7)].map((_,i)=>addD(t,i-6)),logged=wk.filter(k=>dayT(k).cal>0),avg=logged.length?logged.reduce((a,k)=>a+dayT(k).cal,0)/logged.length:0,onT=logged.filter(k=>dayT(k).cal<=tgt(k).cal*1.05&&k!==t).length;
   $('s-home').innerHTML=`<div class="greet"><div><div class="h1">${h<12?'Good morning':h<18?'Good afternoon':'Good evening'}${un?`, ${esc(un)}`:''}</div>
     <div class="sub" style="margin-top:8px">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}${x.st?`<span class="streak">🔥 ${x.st}-day streak</span>`:''}</div></div>
-    <button class="avbtn" onclick="go('me')" aria-label="Profile">${esc((un||'?')[0].toUpperCase())}</button></div>
+    <button class="avbtn" onclick="go('me')" aria-label="Profile">${S.owner?'👑':esc((un||'?')[0].toUpperCase())}</button></div>
+  ${weighNudge(t)}
   ${ring}<div class="macro3">${m3}</div>
-  <button class="tipcard" onclick="go('coach');S.cview='chat';render()"><span class="ic">${I('spk',20)}</span><span><p id="tiptext">${tip?esc(tip):D.entries.length?'Getting today\'s tip from your coach…':'Log your first meal and your coach will start giving you tips based on what you eat.'}</p><small>Coach · tap to chat</small></span></button>
+  <button class="tipcard" onclick="go('coach');S.cview='chat';render()"><span class="ic">${I('spk',20)}</span><span><p id="tiptext">${tip?esc(tip):D.entries.length?'ENDURA is looking at your day…':'Log your first meal and your coach will start giving you tips based on what you eat.'}</p><small>ENDURA · tap to chat</small></span></button>
   ${goal}
   <div class="grid2" style="margin-top:14px">
    <div class="card"><div class="row sp"><span class="muted small">Water</span><b>${wc}/8</b></div><div class="water">${[...Array(8)].map((_,i)=>`<button class="${i<wc?'on':''}" onclick="setWater(${i+1===wc?i:i+1})" aria-label="${i+1} glasses"></button>`).join('')}</div></div>
@@ -619,13 +640,18 @@ function dash(t,wk,logged,avg,onT,now){
   const nut=sec('Nutrition',`<span class="muted small">Today</span>`)+`<div class="grid2">${MC.map(([m,n,c,u])=>`<button class="card mcard nut tap" onclick="go('log')"><div class="t">${n}</div><div class="s">${fmt(Math.max(G[m]-T[m],0))} ${u} left</div><div style="margin-top:22px">${track(T[m],G[m],c)}</div><div class="v"><span>${fmt(T[m])}<small>/ ${fmt(G[m])}${m==='cal'?'':' g'}</small></span></div></button>`).join('')}</div>`;
   // general
   const st=D.steps||{},wk7=[...Array(7)].map((_,i)=>addD(t,i-6)),mx=Math.max(10000,...wk7.map(k=>st[k]||0)),stT=st[t];
-  const stepsC=mcard('Steps',stT!=null?'Today':'Tap to log',`<div class="stepbars">${wk7.map(k=>`<i style="height:${(st[k]||0)/mx*100}%;${st[k]?'':'background:var(--chip)'}"></i>`).join('')}</div>`,stT!=null?fmt(stT):'—','steps','openSteps()');
+  const stepsC=mcard('Steps',stT!=null?'Today · tap to track':'Tap to track a walk',`<div class="stepbars">${wk7.map(k=>`<i style="height:${(st[k]||0)/mx*100}%;${st[k]?'':'background:var(--chip)'}"></i>`).join('')}</div>`,stT!=null?fmt(stT):'—','steps','openWalk()');
   let perC='';if(showPeriod()){const ps=[...(D.period||[])].sort(),lp=ps[ps.length-1],ago=lp?Math.round((pk(t)-pk(lp))/864e5):null,inP=k=>ps.some(p=>k>=p&&k<=addD(p,4));
     perC=mcard('Period','Last 30 days',`<div class="dots pe">${last30(t).map(k=>`<i class="${inP(k)?'on':''}"></i>`).join('')}</div>`,ago==null?'—':ago===0?'Today':ago,ago?'days ago':'','openPeriod()')}
   const general=sec('General')+`<div class="grid2">${stepsC}${perC}</div>`;
   const more=sec('More')+`<button class="card lrow tap" style="width:100%;border:0;padding:18px 20px" onclick="openDataMgr()"><span class="ico">${I('food')}</span><span class="grow" style="text-align:left"><div>Nutrition Data Manager</div><div class="muted small">Export or import everything you've logged</div></span>${I('chev')}</button>`;
   return weekly+insights+habits+body+nut+general+more;
 }
+// ENDURA reminds you to weigh in: shows until you log today's weight (or dismiss it for the day).
+function weighNudge(t){if(!me||D.weights.some(w=>w.day===t)||(D.nudgeOff===t))return '';const lw=D.weights.length?D.weights[D.weights.length-1].day:null,gap=lw?Math.round((pk(t)-pk(lw))/864e5):null,h=new Date().getHours();
+  const msg=gap==null?"Step on the scale and log your weight so I can track your trend and tune your plan.":gap>=3?`It's been ${gap} days since your last weigh-in. Hop on the scale so I can keep your plan accurate.`:h<12?"Morning! Weigh in now: after the bathroom, before you eat or drink.":"You haven't weighed in today. Log it now, or first thing tomorrow morning.";
+  return `<div class="nudge"><span class="ic">⚖️</span><div class="grow"><b>ENDURA</b><p>${msg}</p><div class="row" style="gap:8px;margin-top:10px"><input id="nw" type="number" inputmode="decimal" step="0.1" placeholder="lb" style="padding:11px 14px;font-size:18px"><button class="btn" style="padding:11px 18px" onclick="nudgeSave()">Save</button></div></div><button class="ibtn" style="width:34px;height:34px" onclick="D.nudgeOff=today();save()" aria-label="Dismiss">${I('x',16)}</button></div>`}
+function nudgeSave(){const v=+$('nw').value;if(!(v>40&&v<900))return toast('Enter your weight in pounds');D.weights=D.weights.filter(w=>w.day!==today());D.weights.push({day:today(),v});D.weights.sort((a,b)=>a.day.localeCompare(b.day));D.tip=null;S.tipBusy=0;save();toast('Weight saved ✓ ENDURA updated your trend')}
 function setWater(n){D.water=D.water||{};D.water[today()]=n;save()}
 function quickW(){const v=+$('hw').value;if(!(v>40&&v<900))return toast('Enter your weight in pounds');D.weights=D.weights.filter(w=>w.day!==today());D.weights.push({day:today(),v});D.weights.sort((a,b)=>a.day.localeCompare(b.day));save();toast('Weight saved ✓')}
 
@@ -653,15 +679,22 @@ addEventListener('scroll',()=>{const b=$('daybar');if(b&&S.tab==='log')b.classLi
 /* ---- coach (chat + plan) ---- */
 const GL={lose:['LOSE','Lose weight'],gain:['GAIN','Gain weight'],build:['BUILD','Build muscle'],maintain:['HOLD','Stay the same']};
 function rCoach(){const v=S.cview||'chat';
-  $('s-coach').innerHTML=`<div class="top" style="margin-bottom:12px"><div class="h1">Coach</div>${v==='chat'&&(D.chat||[]).length?`<button class="ibtn" onclick="D.chat=[];save()" aria-label="Clear chat">${I('trash',20)}</button>`:''}</div>
+  $('s-coach').innerHTML=`<div class="top" style="margin-bottom:12px"><div class="h1">ENDURA <span class="muted" style="font:500 18px Figtree,sans-serif">coach</span></div>${v==='chat'&&(D.chat||[]).length?`<button class="ibtn" onclick="D.chat=[];save()" aria-label="Clear chat">${I('trash',20)}</button>`:''}</div>
   <div class="segbar"><button class="${v==='chat'?'on':''}" onclick="S.cview='chat';render()">Chat</button><button class="${v==='plan'?'on':''}" onclick="S.cview='plan';render()">Your plan</button></div><div id="cbody"></div>`;
   v==='chat'?rChat():rPlan()}
+function planCard(p,i,ap){const cur=tgt(today());
+  return `<div class="plancard"><div class="row sp"><b>${ap===1?'Plan applied ✓':ap===-1?'Suggestion skipped':'ENDURA suggests a new plan'}</b>${ap?'':`<span class="muted small">now ${fmt(cur.cal)}</span>`}</div>
+   <div class="pcal">${fmt(p.calories)}<small>kcal a day</small></div>
+   <div class="pmac"><span style="color:var(--pro)">${p.protein_g}g protein</span><span style="color:var(--fat)">${p.fat_g}g fat</span><span style="color:var(--carb)">${p.carbs_g}g carbs</span></div>
+   ${p.goal||p.goal_weight_lb||p.pace_lb_per_week!=null?`<p class="muted small" style="margin-top:6px">${[p.goal?GL[p.goal][1]:'',p.goal_weight_lb?'goal '+p.goal_weight_lb+' lb':'',p.pace_lb_per_week?p.pace_lb_per_week+' lb a week':''].filter(Boolean).join(' · ')}</p>`:''}
+   ${p.reason?`<p class="small" style="margin-top:8px">${esc(p.reason)}</p>`:''}
+   ${ap?'':`<div class="row" style="gap:10px;margin-top:12px"><button class="btn full" style="padding:13px" onclick="applyPlan(${i})">${I('check')} Apply</button><button class="btn ghost" style="padding:13px 18px;white-space:nowrap" onclick="skipPlan(${i})">Not now</button></div>`}</div>`}
 function rChat(){const msgs=D.chat||[],un=prof?prof.username:'';
-  const quick=['What should I eat for dinner?','Why isn\'t my weight moving?','How am I doing this week?','High-protein snack ideas','Plan tomorrow\'s meals for me'];
-  $('cbody').innerHTML=`<div class="chat" id="chat">${msgs.length?'':`<div class="bub ai">Hey${un?' '+esc(un):''}! I'm your ENDURA coach. I can see your food log, targets and weight trend, so ask me anything: what to eat, why the scale moved, or how to hit your protein.</div>`}${msgs.map(m=>`<div class="bub ${m.role==='user'?'me':'ai'}">${esc(m.text)}</div>`).join('')}${S.coachBusy?'<div class="bub ai typing"><span class="spin" style="width:16px;height:16px;vertical-align:-3px"></span>  Thinking…</div>':''}</div>
+  const quick=['How am I doing this week?','Should my calories change?','What should I eat for dinner?','Why isn\'t my weight moving?','Raise my protein','Plan tomorrow\'s meals for me'];
+  $('cbody').innerHTML=`<div class="chat" id="chat">${msgs.length?'':`<div class="bub ai">Hey${S.owner?' Nova 👑':un?' '+esc(un):''}! I'm ENDURA, your coach. I can see your food log, targets, weight trend and steps. Ask me anything, or tell me what changed and I'll update your calories and macros.</div>`}${msgs.map((m,i)=>`<div class="bub ${m.role==='user'?'me':'ai'}">${esc(m.text)}</div>${m.plan?planCard(m.plan,i,m.applied):''}`).join('')}${S.coachBusy?'<div class="bub ai typing"><span class="spin" style="width:16px;height:16px;vertical-align:-3px"></span>  ENDURA is thinking…</div>':''}</div>
   <div class="qchips">${quick.map(q=>`<button onclick="askCoach(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div>
-  <div class="ask"><textarea id="cq" rows="1" placeholder="Ask your coach…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askCoach(this.value)}"></textarea><button class="send" onclick="askCoach($('cq').value)" aria-label="Send">${I('up',22)}</button></div>
-  <p class="muted tiny" style="margin-top:10px">Coach replies come from AI and can be wrong. It isn't medical advice.</p>`;
+  <div class="ask"><textarea id="cq" rows="1" placeholder="Ask ENDURA…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askCoach(this.value)}"></textarea><button class="send" onclick="askCoach($('cq').value)" aria-label="Send">${I('up',22)}</button></div>
+  <p class="muted tiny" style="margin-top:10px">ENDURA is an AI coach and can be wrong. It isn't medical advice.</p>`;
   const c=$('chat');c&&c.lastElementChild&&msgs.length&&setTimeout(()=>window.scrollTo({top:document.body.scrollHeight}),30)}
 function rPlan(){
   const c=D.coach,pg=D.prog,mx=Math.max(...pg.map(d=>d.p*4+d.f*9+d.c*4),1),e=eta();
@@ -704,7 +737,7 @@ function rMe(){
   <input type="file" id="f-import" accept="application/json" class="hidden" onchange="importData(event)">
   <div class="sec"><div class="h2">Other</div></div>
   <div class="lgroup">${li('info','About ENDURA','openAbout()')}${li('out','Sign out','logout()')}</div>
-  <p class="ver">ENDURA ${VERSION}</p><p class="credit">Created by Nova</p>`;
+  ${S.owner?'<p class="credit" style="color:var(--fat)">👑 Owner account</p>':''}<p class="ver">ENDURA ${VERSION}</p><p class="credit">Created by Nova</p>`;
 }
 function setTheme(t){D.set=D.set||{};D.set.theme=t;applyTheme();save()}
 function exportData(){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));a.href=u;a.download='endura-data-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('Exported your data')}
@@ -985,7 +1018,7 @@ function setAuto(on){localStorage.setItem(AUTOKEY,on?'1':'0');const from=on?sess
 function openReminders(){const p=prof||{};openSheet(shead('Reminders')+`<div class="lgroup" style="background:var(--bg2)">
   <div class="lrow"><span>Daily calorie reminder</span><button id="rc" class="toggle ${p.remind_cal?'on':''}" style="margin-left:auto" onclick="this.classList.toggle('on');savePrefs()"></button></div>
   <div class="lrow"><span class="muted">Time</span><input id="rct" type="time" value="${p.cal_time||'18:00'}" onchange="savePrefs()" style="width:auto;margin-left:auto"></div>
-  <div class="lrow"><span>Weigh-in reminder</span><button id="rw" class="toggle ${p.remind_workout?'on':''}" style="margin-left:auto" onclick="this.classList.toggle('on');savePrefs()"></button></div>
+  <div class="lrow"><span>ENDURA weigh-in reminder</span><button id="rw" class="toggle ${p.remind_workout?'on':''}" style="margin-left:auto" onclick="this.classList.toggle('on');savePrefs()"></button></div>
   <div class="lrow"><span class="muted">Time</span><input id="rwt" type="time" value="${p.workout_time||'08:00'}" onchange="savePrefs()" style="width:auto;margin-left:auto"></div></div>
   <button class="btn full" style="margin-top:16px" onclick="enablePush()">${I('bell')} Turn on notifications</button><button class="btn ghost full" style="margin-top:10px" onclick="testPush()">Send a test</button>
   <p class="small" id="nmsg" style="margin-top:10px"></p><p class="note small" style="margin-top:10px">On iPhone, notifications only work after you tap Share → Add to Home Screen and open ENDURA from its icon.</p>`)}
@@ -1002,7 +1035,7 @@ function openAbout(){openSheet(shead('About')+`<div class="logo" style="margin-t
 
 /* ---- steps, period, data manager ---- */
 function openSteps(){const st=D.steps||{},ks=Object.keys(st).sort().reverse();
-  openSheet(shead('Steps')+`<div class="grid2" style="gap:10px"><div><label class="f">Steps</label><input id="sv" type="number" inputmode="numeric" step="1" value="${st[today()]??''}" placeholder="0"></div><div><label class="f">Date</label><input id="sd" type="date" value="${today()}" max="${today()}"></div></div>
+  openSheet(shead('Steps')+`<button class="btn full" style="margin-bottom:18px" onclick="openWalk()">👟 Track a walk with GPS</button><div class="grid2" style="gap:10px"><div><label class="f">Steps</label><input id="sv" type="number" inputmode="numeric" step="1" value="${st[today()]??''}" placeholder="0"></div><div><label class="f">Date</label><input id="sd" type="date" value="${today()}" max="${today()}"></div></div>
   <button class="btn full" style="margin-top:16px" onclick="saveSteps()">${I('check')} Save steps</button>
   <div class="sec" style="margin-top:28px"><div class="h2" style="font-size:20px">History</div></div>
   ${ks.length?ks.slice(0,40).map(k=>`<div class="lrow"><span>${pk(k).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span><b style="margin-left:auto;font-weight:500">${fmt(st[k])}</b><button class="pen" style="width:38px;height:38px" onclick="delete D.steps['${k}'];save();openSteps()" aria-label="Delete">${I('trash',18)}</button></div>`).join(''):'<p class="empty">No steps logged yet.</p>'}
@@ -1028,6 +1061,10 @@ function openDataMgr(){const days=new Set(D.entries.map(e=>e.day)).size;
   <button class="lrow" onclick="$('f-import2').click()"><span class="ico">${I('upload')}</span><span class="grow">Import a backup<div class="muted small">Replaces what's on this account</div></span></button></div>
   <input type="file" id="f-import2" accept="application/json" class="hidden" onchange="closeSheet();importData(event)">`)}
 
+// Weigh-in push reminder is switched on automatically when coaching starts (if the user never set reminders).
+async function autoWeighReminder(){if(!me||!prof||prof.remind_workout)return;
+  const v={remind_workout:true,workout_time:prof.workout_time||'08:00',tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'};try{const r=await sbc.from('profiles').update(v).eq('id',me.id);if(!r.error)prof=Object.assign(prof,v)}catch(_){}}
+
 /* ===== XP, coach AI, onboarding, friends ===== */
 function xpInfo(){const days=new Set(D.entries.map(e=>e.day));let onT=0,wd=0;days.forEach(k=>{if(k!==today()&&dayT(k).cal<=tgt(k).cal*1.05)onT++});
   Object.values(D.water||{}).forEach(n=>{if(n>=8)wd++});
@@ -1036,22 +1073,44 @@ function xpInfo(){const days=new Set(D.entries.map(e=>e.day));let onT=0,wd=0;day
 
 /* ---- coach ---- */
 function coachCtx(){const t=today(),T=dayT(t),G=tgt(t),tr=trend(),c=D.coach,e=eta(),x=xpInfo();
-  const r1_=n=>Math.round(n*10)/10;
-  return{name:prof?prof.username:undefined,now:new Date().toLocaleString(),
-    goal:c?{type:GL[c.goal][1],pace_lb_per_week:c.pace,start_weight_lb:c.startW,goal_weight_lb:c.tw,started:c.start,sex:c.sex==='m'?'male':'female',estimated_tdee:c.tdee}:'not set yet',
+  const r1_=n=>Math.round(n*10)/10,lw=D.weights.length?D.weights[D.weights.length-1]:null,st=D.steps||{},ch=c?checkIn():null;
+  return{name:S.owner?'Nova':(prof?prof.username:undefined),now:new Date().toLocaleString(undefined,{weekday:'long',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),
+    goal:c?{type:GL[c.goal][1],pace_lb_per_week:c.pace,start_weight_lb:c.startW,goal_weight_lb:c.tw,started:c.start,sex:c.sex==='m'?'male':'female',estimated_tdee:c.tdee,last_plan_change:c.adj||null}:'not set yet',
+    weekly_plan:D.prog.map((d,i)=>`${DN[i]} ${fmt(d.cal)} kcal ${Math.round(d.p)}P ${Math.round(d.f)}F ${Math.round(d.c)}C`).join('; '),
     targets_today:{kcal:Math.round(G.cal),protein_g:Math.round(G.p),fat_g:Math.round(G.f),carbs_g:Math.round(G.c)},
     eaten_today:{kcal:Math.round(T.cal),protein_g:r1_(T.p),fat_g:r1_(T.f),carbs_g:r1_(T.c)},
-    left_today:{kcal:Math.round(G.cal-T.cal),protein_g:Math.round(G.p-T.p)},
+    left_today:{kcal:Math.round(G.cal-T.cal),protein_g:Math.round(G.p-T.p),fat_g:Math.round(G.f-T.f),carbs_g:Math.round(G.c-T.c)},
     foods_today:dayE(t).sort((a,b)=>a.t-b.t).map(e=>{const m=em(e);return `${Math.floor(e.t/60)}:${pad(e.t%60)} ${e.name} (${r1(e.qty)} ${e.unit}) ${Math.round(m.cal)} kcal, ${Math.round(m.p)}g P`}),
-    last_7_days:[...Array(7)].map((_,i)=>{const k=addD(t,i-7),d=dayT(k);return{day:k,kcal:Math.round(d.cal),protein_g:Math.round(d.p),target:Math.round(tgt(k).cal),logged:d.cal>0}}),
-    weight:{latest_lb:lastW(),trend_lb:tr[t]!=null?r1_(tr[t]):null,rate_lb_per_week:rate()!=null?r1_(rate()):null,weigh_ins_last_14_days:D.weights.filter(w=>w.day>=addD(t,-14)).length,projected_goal_date:e&&e.date?e.date.toDateString():null},
-    expenditure_kcal:expend().v,expenditure_from_data:expend().data,water_glasses_today:(D.water||{})[t]||0,logging_streak_days:x.st}}
+    last_14_days:[...Array(14)].map((_,i)=>{const k=addD(t,i-14),d=dayT(k);return d.cal>0?`${k}: ${Math.round(d.cal)}/${Math.round(tgt(k).cal)} kcal, ${Math.round(d.p)}g P${st[k]!=null?', '+st[k]+' steps':''}`:`${k}: not logged`}),
+    frequent_foods:Object.entries(D.entries.slice(-150).reduce((a,e)=>(a[e.name]=(a[e.name]||0)+1,a),{})).sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]),
+    weight:{latest_lb:lw?+lw.v:null,latest_day:lw?lw.day:null,trend_lb:tr[t]!=null?r1_(tr[t]):null,rate_lb_per_week:rate()!=null?r1_(rate()):null,projected_goal_date:e&&e.date?e.date.toDateString():null,
+      weigh_ins_last_21_days:D.weights.filter(w=>w.day>=addD(t,-21)).map(w=>`${w.day} ${w.v}`)},
+    weighed_in_today:!!(lw&&lw.day===t),days_since_weigh_in:lw?Math.round((pk(t)-pk(lw.day))/864e5):null,
+    body_fat_pct:(()=>{const b=D.bf||{},k=Object.keys(b).sort().pop();return k?{[k]:b[k]}:null})(),
+    steps_last_7_days:[...Array(7)].map((_,i)=>{const k=addD(t,i-6);return st[k]!=null?`${k}: ${st[k]}`:null}).filter(Boolean),
+    recent_walks:(D.walks||[]).slice(-5).map(w=>`${w.day}: ${w.mi.toFixed(2)} mi, ${w.steps} steps, ${Math.round(w.dur/60)} min`),
+    weekly_check_in:ch?ch.msg.replace(/<[^>]+>/g,''):null,
+    expenditure_kcal:expend().v,expenditure_from_data:expend().data,water_glasses_today:(D.water||{})[t]||0,logging_streak_days:x.st,level:x.lv,
+    memory:D.mem||[]}}
+function coachErr(r){return r.error?r.error.context&&r.error.context.json?r.error.context.json().then(c=>{throw new Error(c.error)},()=>{throw new Error('ENDURA is busy right now. Try again in a few seconds.')}):Promise.reject(new Error('ENDURA is busy right now. Try again in a few seconds.')):Promise.resolve()}
+function takeReply(d){const m={role:'model',text:d.reply||'Sorry, I could not answer that. Try again.'};if(d.plan)m.plan=d.plan;
+  if(d.remember){D.mem=(D.mem||[]).filter(x=>x!==d.remember).concat(d.remember).slice(-15)}return m}
 async function askCoach(q){q=(q||'').trim();if(!q||S.coachBusy)return;D.chat=(D.chat||[]).concat({role:'user',text:q}).slice(-40);S.coachBusy=1;S.cview='chat';saveLocal();render();
-  try{const r=await sbc.functions.invoke('coach',{body:{messages:D.chat.slice(-12),ctx:coachCtx()}});let msg=r.data&&r.data.reply;
-    if(r.error){try{msg=null;const c=await r.error.context.json();throw new Error(c.error)}catch(e){throw e}}
-    D.chat.push({role:'model',text:msg||'Sorry, I could not answer that. Try again.'})}
-  catch(e){D.chat.push({role:'model',text:(e&&e.message)||'The coach is busy right now. Try again in a few seconds.'})}
+  try{const r=await sbc.functions.invoke('coach',{body:{messages:D.chat.slice(-14).map(m=>({role:m.role,text:m.text+(m.plan?`\n[Suggested plan: ${m.plan.calories} kcal, ${m.plan.protein_g}P ${m.plan.fat_g}F ${m.plan.carbs_g}C — ${m.applied?'user applied it':'not applied'}]`:'')})),ctx:coachCtx()}});
+    await coachErr(r);D.chat.push(takeReply(r.data))}
+  catch(e){D.chat.push({role:'model',text:(e&&e.message)||'ENDURA is busy right now. Try again in a few seconds.'})}
   S.coachBusy=0;save()}
+// Apply a plan the coach suggested: every day's targets, plus goal, goal weight and pace if it changed them.
+function applyPlan(i){const m=(D.chat||[])[i];if(!m||!m.plan)return;const p=m.plan,n={cal:p.calories,p:p.protein_g,f:p.fat_g,c:p.carbs_g};
+  D.prog=D.prog.map(()=>({...n}));D.progName='ENDURA Plan';D.progStart=today();
+  if(!D.coach&&(p.goal||p.goal_weight_lb))D.coach={goal:p.goal||'maintain',pace:p.pace_lb_per_week||0,startW:lastW()||p.goal_weight_lb,tw:p.goal_weight_lb||null,start:today(),sex:'m',tdee:expend().v,adj:today()};
+  if(D.coach){if(p.goal)D.coach.goal=p.goal;if(p.goal_weight_lb)D.coach.tw=p.goal_weight_lb;if(p.pace_lb_per_week!=null)D.coach.pace=p.pace_lb_per_week;D.coach.adj=today()}
+  m.applied=1;D.tip=null;save();toast(`New plan: ${fmt(n.cal)} kcal a day ✓`)}
+function skipPlan(i){const m=(D.chat||[])[i];if(m){m.applied=-1;save()}}
+// After the setup questions, ENDURA reviews the calculated plan and may suggest a better one.
+async function reviewPlan(a){try{const ctx=coachCtx();ctx.setup={answers:{goal:a.goal,sex:a.sex==='m'?'male':'female',age:a.age,height:`${a.ft} ft ${a.in} in`,weight_lb:a.wt,activity_multiplier:a.act,pace_lb_per_week:a.pace||0,goal_weight_lb:a.tw||null},calculated_plan:D.prog[0]};
+  const r=await sbc.functions.invoke('coach',{body:{mode:'review',ctx}});await coachErr(r);D.chat=(D.chat||[]).concat(takeReply(r.data)).slice(-40);save();
+  toast(r.data.plan?'ENDURA has a suggestion for your plan. Open Coach.':'ENDURA reviewed your plan ✓')}catch(_){}}
 async function loadTip(){if(S.tipBusy===today())return;S.tipBusy=today();
   try{const r=await sbc.functions.invoke('coach',{body:{mode:'tip',ctx:coachCtx()}});if(r.data&&r.data.reply){D.tip={day:today(),text:r.data.reply};saveLocal();const el=$('tiptext');if(el)el.textContent=D.tip.text}}
   catch(_){const el=$('tiptext');if(el)el.textContent='Tap to ask your coach anything about your plan.'}}
@@ -1070,7 +1129,7 @@ function rOnb(){const qs=CQ.filter(x=>!x.only||x.only.includes(OB.a.goal)),q=qs[
 function onbSet(j){const qs=CQ.filter(x=>!x.only||x.only.includes(OB.a.goal)),q=qs[OB.i];let v;
   if(q.o)v=q.o[j][1];else{v=+$('obn').value;if(!(v>0)&&!(q.k==='in'&&v===0))return toast('Enter a number');if(q.k==='tw'&&OB.a.goal==='lose'&&v>=OB.a.wt)return toast('Your goal should be below your current weight');if(q.k==='tw'&&OB.a.goal==='gain'&&v<=OB.a.wt)return toast('Your goal should be above your current weight')}
   OB.a[q.k]=v;OB.i++;const nq=CQ.filter(x=>!x.only||x.only.includes(OB.a.goal));if(OB.i<nq.length)return rOnb();
-  cq={i:0,a:OB.a};cqDone(true);D.onb=1;save();
+  cq={i:0,a:OB.a};const ans={...OB.a};cqDone(true);D.onb=1;save();reviewPlan(ans);autoWeighReminder();
   const G=D.prog[0],e=eta();
   $('onb').innerHTML=`<div class="onbbar"><i style="width:100%"></i></div><div class="reveal"><p class="muted" style="font-size:18px">Your daily target</p><div class="kcal">${fmt(G.cal)}</div><p class="muted" style="font-size:18px">calories a day</p>
    <div class="mprev" style="margin:26px 0"><div><b style="color:var(--pro)">${G.p}g</b><span>protein</span></div><div><b style="color:var(--carb)">${G.c}g</b><span>carbs</span></div><div><b style="color:var(--fat)">${G.f}g</b><span>fat</span></div><div><b>8</b><span>glasses water</span></div></div>
@@ -1102,6 +1161,93 @@ function openPrivacy(){const p=prof||{},tg=(id,on,label,sub)=>`<div class="lrow"
   openSheet(shead('What friends can see')+`<div class="lgroup" style="background:var(--bg2)">${tg('pv-x',p.share_xp!==false,'Leaderboard','Your XP, level and streak')}${tg('pv-c',p.share_calories,'Calories today','How much you have eaten today')}${tg('pv-w',p.share_week,'Your week','Which days you hit your target')}${tg('pv-wt',p.share_weight,'Weight','Your latest weigh-in')}</div><p class="muted small" style="margin-top:12px">Only accepted friends can see these. Everything is off until you turn it on, except the leaderboard.</p><p class="small" id="pvmsg" style="margin-top:8px"></p>`)}
 async function savePrivacy(){const v={share_xp:$('pv-x').classList.contains('on'),share_calories:$('pv-c').classList.contains('on'),share_week:$('pv-w').classList.contains('on'),share_weight:$('pv-wt').classList.contains('on')};
   const r=await sbc.from('profiles').update(v).eq('id',me.id);if(!r.error){prof=Object.assign(prof||{},v);pushStats()}$('pvmsg').textContent=r.error?'Could not save: '+r.error.message:'Saved ✓'}
+
+/* ===== walk tracker: GPS route + distance, motion-sensor step counter, live map ===== */
+const WK={on:0,paused:0,acc:0,since:0,pts:[],m:0,steps:0,motion:0,lastStep:0,avg:9.8,above:0,watch:null,wake:null,tick:0,map:null,line:null,dot:null,fix:null,err:''};
+const MI=1609.344;
+const hav=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const wkSecs=()=>Math.round((WK.acc+(WK.on&&!WK.paused?Date.now()-WK.since:0))/1000);
+const clock=s=>`${Math.floor(s/3600)?Math.floor(s/3600)+':':''}${pad(Math.floor(s/60)%60)}:${pad(s%60)}`;
+const bodyLb=()=>lastW()||160;
+const wkSteps=()=>WK.motion?WK.steps:Math.round(WK.m/0.76); // no motion sensor: estimate from distance (~0.76 m per step)
+
+// Leaflet (map library) and map tiles load only when the walk screen opens.
+let LL=null;
+function loadLeaflet(){if(LL)return LL;LL=new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);
+  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';s.onload=()=>ok(window.L);s.onerror=()=>{LL=null;no()};document.head.appendChild(s)});return LL}
+async function wkMap(el,pts,live){try{const L=await loadLeaflet();if(!$(el))return null;
+  const light=document.documentElement.classList.contains('light'),m=L.map(el,{zoomControl:false,attributionControl:true}).setView(pts.length?pts[pts.length-1]:[39.8,-98.6],pts.length?17:4);
+  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${light?'light_all':'dark_all'}/{z}/{x}/{y}{r}.png`,{maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(m);
+  const line=L.polyline(pts,{color:'#6D9EFF',weight:6,opacity:.95,lineJoin:'round'}).addTo(m);
+  if(!live&&pts.length>1){m.fitBounds(line.getBounds(),{padding:[30,30]});L.circleMarker(pts[0],{radius:7,color:'#121212',weight:3,fillColor:'#5CC98A',fillOpacity:1}).addTo(m);L.circleMarker(pts[pts.length-1],{radius:7,color:'#121212',weight:3,fillColor:'#FF8A65',fillOpacity:1}).addTo(m)}
+  const dot=live?L.circleMarker(pts.length?pts[pts.length-1]:[0,0],{radius:9,color:'#fff',weight:3,fillColor:'#6D9EFF',fillOpacity:1}):null;if(dot&&pts.length)dot.addTo(m);
+  setTimeout(()=>m.invalidateSize(),60);return{m,line,dot,L}}catch(_){const e=$(el);if(e)e.innerHTML='<p class="muted" style="padding:40px 20px;text-align:center">The map could not load. Your walk is still being tracked.</p>';return null}}
+
+function openWalk(){closeSheet();$('walk').classList.add('on');document.body.style.overflow='hidden';rWalk()}
+function closeWalk(){if(WK.on&&!confirm('End this walk without saving?'))return;wkStop();$('walk').classList.remove('on');document.body.style.overflow='';if(WK.map){WK.map.remove();WK.map=null}render()}
+function rWalk(){const st=D.steps||{},tdy=st[today()]||0,walks=(D.walks||[]).slice(-6).reverse();
+  if(!WK.on){$('walk').innerHTML=`<div class="row sp"><button class="ibtn" onclick="closeWalk()" aria-label="Close">${I('x',20)}</button><button class="link" onclick="closeWalk();openSteps()">Log steps by hand</button></div>
+    <div class="h1" style="margin:18px 0 4px">Steps</div><p class="muted">Today: <b style="color:var(--text)">${fmt(tdy)}</b> steps</p>
+    <div class="wkmap" id="wkmap0"></div>
+    <div class="note small" style="margin-top:14px">When you press Start, ENDURA asks to use your <b>location</b> (to draw your route and measure miles) and <b>motion</b> (to count steps). Keep ENDURA open while you walk; the screen stays on.</div>
+    ${WK.err?`<p class="small" style="color:var(--bad);margin-top:12px">${WK.err}</p>`:''}
+    <button class="btn full startb" onclick="startWalk()">Start</button>
+    ${walks.length?`<div class="sec" style="margin-top:26px"><div class="h2" style="font-size:20px">Recent walks</div></div>${walks.map(w=>`<button class="lrow" onclick="openWalkSum('${w.id}')"><span class="ico">👟</span><span class="grow"><div>${w.mi.toFixed(2)} mi · ${fmt(w.steps)} steps</div><div class="muted small">${pk(w.day).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${clock(w.dur)}</div></span>${I('chev')}</button>`).join('')}`:''}`;
+    wkMap('wkmap0',[],true).then(async o=>{let ok=false;try{ok=(await navigator.permissions.query({name:'geolocation'})).state==='granted'}catch(_){} // only centre the map if location was already allowed; the ask happens on Start
+    if(o&&ok)navigator.geolocation.getCurrentPosition(p=>{o.m.setView([p.coords.latitude,p.coords.longitude],16);o.dot.setLatLng([p.coords.latitude,p.coords.longitude]).addTo(o.m)},()=>{},{enableHighAccuracy:true,timeout:10000,maximumAge:60000})});return}
+  $('walk').innerHTML=`<div class="wklive"><div class="wkmap big" id="wkmap"></div>
+    <div class="wkpanel"><div class="wkstat main"><b id="wk-steps">0</b><span>steps</span></div>
+     <div class="wkgrid"><div class="wkstat"><b id="wk-mi">0.00</b><span>miles</span></div><div class="wkstat"><b id="wk-time">00:00</b><span>time</span></div><div class="wkstat"><b id="wk-pace">—</b><span>min / mi</span></div><div class="wkstat"><b id="wk-kcal">0</b><span>kcal</span></div></div>
+     <p class="muted small" id="wk-gps" style="text-align:center;margin:10px 0 0">Finding GPS…</p>
+     <div class="row" style="gap:10px;margin-top:14px"><button class="btn ghost" style="flex:1" onclick="wkPause()">${WK.paused?'Resume':'Pause'}</button><button class="btn" style="flex:1" onclick="finishWalk()">Finish</button></div></div></div>`;
+  wkMap('wkmap',WK.pts.map(p=>[p[0],p[1]]),true).then(o=>{if(o){WK.map=o.m;WK.line=o.line;WK.dot=o.dot}});wkUI()}
+
+async function startWalk(){WK.err='';
+  // iPhone asks for motion permission; it has to be requested right inside the tap.
+  let motionAsk=Promise.resolve('granted');if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')motionAsk=DeviceMotionEvent.requestPermission().catch(()=>'denied');
+  if(!navigator.geolocation){WK.err="This browser can't share your location, so ENDURA can't track the route. You can still log steps by hand.";return rWalk()}
+  Object.assign(WK,{on:1,paused:0,acc:0,since:Date.now(),pts:[],m:0,steps:0,motion:0,lastStep:0,avg:9.8,above:0,fix:null});
+  WK.watch=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+  if((await motionAsk)==='granted')window.addEventListener('devicemotion',onMotion);
+  try{WK.wake=await navigator.wakeLock.request('screen')}catch(_){}
+  clearInterval(WK.tick);WK.tick=setInterval(wkUI,1000);rWalk()}
+function onPosErr(e){if(e.code===1){wkStop();WK.err='Location is blocked. Allow location for this site in your browser or phone settings (on iPhone: Settings → Privacy → Location Services → Safari Websites → While Using), then press Start again.';rWalk()}
+  else{const g=$('wk-gps');if(g)g.textContent='Weak GPS signal. Move somewhere with open sky.'}}
+function onPos(p){if(!WK.on)return;const c=p.coords,pt=[c.latitude,c.longitude,Date.now()];WK.fix=c.accuracy;
+  const g=$('wk-gps');if(g)g.textContent=c.accuracy<=25?'GPS locked ✓':`GPS accuracy ±${Math.round(c.accuracy)} m`;
+  if(WK.dot&&WK.map){WK.dot.setLatLng([pt[0],pt[1]]);if(!WK.map.hasLayer(WK.dot))WK.dot.addTo(WK.map);WK.map.panTo([pt[0],pt[1]],{animate:true})}
+  if(WK.paused||c.accuracy>35)return;
+  const last=WK.pts[WK.pts.length-1];
+  if(last){const d=hav(last,pt),dt=(pt[2]-last[2])/1000;if(d<Math.max(4,c.accuracy*.4))return;if(d/Math.max(dt,1)>12)return; // ignore GPS jitter and jumps faster than a sprint
+    WK.m+=d}
+  WK.pts.push(pt);if(WK.line)WK.line.addLatLng([pt[0],pt[1]])}
+// Step counter: a step is a peak in total acceleration above the running average, at most ~3.5 steps a second.
+function onMotion(e){if(!WK.on||WK.paused)return;const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;WK.motion=1;
+  const mag=Math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z),now=Date.now();WK.avg+=(mag-WK.avg)*.05;
+  if(!WK.above&&mag>WK.avg+1.2){WK.above=1;if(now-WK.lastStep>280){WK.steps++;WK.lastStep=now}}else if(WK.above&&mag<WK.avg+.2)WK.above=0}
+function wkUI(){if(!WK.on)return;const s=wkSecs(),mi=WK.m/MI,st=wkSteps(),set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
+  set('wk-steps',fmt(st));set('wk-mi',mi.toFixed(2));set('wk-time',clock(s));set('wk-kcal',fmt(mi*bodyLb()*.53));
+  set('wk-pace',mi>.05?(()=>{const p=s/60/mi;return `${Math.floor(p)}:${pad(Math.round(p%1*60)%60)}`})():'—')}
+function wkPause(){if(WK.paused){WK.paused=0;WK.since=Date.now();const l=WK.pts[WK.pts.length-1];if(l)l[2]=Date.now()}else{WK.paused=1;WK.acc+=Date.now()-WK.since}rWalk()}
+function wkStop(){if(WK.watch!=null)navigator.geolocation.clearWatch(WK.watch);WK.watch=null;window.removeEventListener('devicemotion',onMotion);clearInterval(WK.tick);try{WK.wake&&WK.wake.release()}catch(_){}WK.wake=null;WK.on=0}
+// Keep only enough points to redraw the route (max ~300) so the synced data stays small.
+function simplify(pts,max){if(pts.length<=max)return pts;const k=pts.length/max;return [...Array(max)].map((_,i)=>pts[Math.min(pts.length-1,Math.round(i*k))]).concat([pts[pts.length-1]])}
+function finishWalk(){const dur=wkSecs(),steps=wkSteps(),mi=WK.m/MI;if(!WK.paused)WK.acc+=Date.now()-WK.since;
+  const w={id:uid(),day:today(),start:new Date(Date.now()-dur*1000).toISOString(),dur,steps,mi:Math.round(mi*100)/100,kcal:Math.round(mi*bodyLb()*.53),est:!WK.motion,path:simplify(WK.pts,300).map(p=>[+p[0].toFixed(5),+p[1].toFixed(5)])};
+  wkStop();if(WK.map){WK.map.remove();WK.map=null}
+  if(dur<10&&steps<5){toast('Walk was too short to save');return rWalk()}
+  D.walks=(D.walks||[]).concat(w).slice(-60);D.walks.slice(0,-25).forEach(x=>x.path=[]);
+  D.steps=D.steps||{};D.steps[w.day]=(D.steps[w.day]||0)+steps;save();openWalkSum(w.id,1)}
+function openWalkSum(id,fresh){const w=(D.walks||[]).find(x=>x.id===id);if(!w)return;$('walk').classList.add('on');document.body.style.overflow='hidden';if(WK.map){WK.map.remove();WK.map=null}
+  $('walk').innerHTML=`<div class="row sp"><button class="ibtn" onclick="rWalk()" aria-label="Back">${I('x',20)}</button>${fresh?'':`<button class="link" style="color:var(--bad)" onclick="delWalk('${w.id}')">Delete</button>`}</div>
+   <div class="h1" style="margin:16px 0 2px">${fresh?'Nice walk! 👟':'Walk'}</div><p class="muted">${new Date(w.start).toLocaleString(undefined,{weekday:'long',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</p>
+   <div class="wkmap" id="wkmap2">${w.path.length>1?'':'<p class="muted" style="padding:60px 20px;text-align:center">No route was recorded for this walk.</p>'}</div>
+   <div class="grid2" style="margin-top:14px">${[['Steps',fmt(w.steps)+(w.est?'*':'')],['Miles',w.mi.toFixed(2)],['Time',clock(w.dur)],['Calories',fmt(w.kcal)+' kcal']].map(([k,v])=>`<div class="card"><div class="muted small">${k}</div><div class="kpi" style="margin-top:6px">${v}</div></div>`).join('')}</div>
+   ${w.est?'<p class="muted small" style="margin-top:10px">* Estimated from distance because the motion sensor was not available.</p>':''}
+   ${fresh?`<p class="muted small" style="margin-top:12px">Added ${fmt(w.steps)} steps to today. Today's total: ${fmt((D.steps||{})[w.day]||0)}.</p>`:''}
+   <button class="btn full" style="margin-top:18px" onclick="closeWalk()">Done</button>`;
+  if(w.path.length>1)wkMap('wkmap2',w.path,false)}
+function delWalk(id){const w=(D.walks||[]).find(x=>x.id===id);if(!w||!confirm('Delete this walk? Its steps are taken off that day.'))return;D.walks=D.walks.filter(x=>x.id!==id);if(D.steps&&D.steps[w.day]!=null)D.steps[w.day]=Math.max(0,D.steps[w.day]-w.steps);save();rWalk()}
 
 /* ===== boot ===== */
 $('i-search').innerHTML=I('search');$('i-bc').innerHTML=I('bc');$('i-spk').innerHTML=I('spk',28);
