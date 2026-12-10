@@ -10,8 +10,8 @@ const CORS = {
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
 // Measured on this key: Pro is always "quota exceeded" (free tier), so the two best fast models start together.
-const CHAIN = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"];
-const START_AT: Record<string, number> = { "gemini-3.8-flash": 0, "gemini-4-hydrogen": 0, "gemini-3.6-flash": 3000, "gemini-3.7-flash": 5500, "gemini-3.5-flash-lite": 8000 };
+const CHAIN = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
+const START_AT: Record<string, number> = { "gemini-3.8-flash": 0, "gemini-4-hydrogen": 0, "gemini-3.6-flash": 3000, "gemini-3.7-flash": 5500, "gemini-3.5-flash-lite": 8000, "gemini-flash-latest": 11000, "gemini-3-flash-preview": 13000, "gemini-3.1-flash-lite": 15000, "gemini-flash-lite-latest": 17000 };
 const BUSY = new Set([404, 429, 500, 502, 503, 504]);
 
 const SYSTEM = `You are ENDURA, the AI coach built into the ENDURA fitness app. Your name is ENDURA. Never say you are Gemini, Google, ChatGPT or any other AI; if asked, you are ENDURA, made by Nova.
@@ -97,15 +97,22 @@ function race(body: string, key: string) {
   return new Promise<{ model: string; out: Out }>((resolve, reject) => {
     const ctrl = new AbortController();
     const launched = new Set<string>(), timers: number[] = [];
-    let failed = 0, done = false;
+    let failed = 0, done = false, round = 0;
+    const t0 = Date.now();
     const fin = (f: () => void) => { if (!done) { done = true; timers.forEach(clearTimeout); clearTimeout(cap); ctrl.abort(); f(); } };
-    const cap = setTimeout(() => fin(() => reject(new Error("timeout"))), 30_000);
+    const cap = setTimeout(() => fin(() => reject(new Error("timeout"))), 40_000);
     const go = (m: string) => {
       if (done || launched.has(m)) return;
       launched.add(m);
       callOne(m, key, body, ctrl.signal).then((r) => fin(() => resolve(r))).catch(() => {
         failed++; if (done) return;
-        if (failed === launched.size) { const n = CHAIN.find((x) => !launched.has(x)); if (n) go(n); else fin(() => reject(new Error("all failed"))); }
+        if (failed === launched.size) {
+          const n = CHAIN.find((x) => !launched.has(x));
+          if (n) go(n);
+          // Every model said "overloaded": wait a moment and try again, until the time limit.
+          else if (Date.now() - t0 < 32_000) { round++; failed = 0; timers.push(setTimeout(() => { launched.clear(); CHAIN.slice(0, 3).forEach(go); }, 1500 * round)); }
+          else fin(() => reject(new Error("all failed")));
+        }
       });
     };
     CHAIN.forEach((m) => START_AT[m] ? timers.push(setTimeout(() => go(m), START_AT[m])) : go(m));
@@ -168,6 +175,6 @@ Deno.serve(async (req) => {
     return json({ reply: r.out.reply.trim(), plan, remember: mode === "chat" && r.out.remember ? String(r.out.remember).slice(0, 200) : null, owner });
   } catch (e) {
     console.error("coach failed", String(e));
-    return json({ error: "ENDURA is busy right now. Try again in a few seconds." }, 503);
+    return json({ error: "Google's AI servers are overloaded right now. Wait a minute and try again." }, 503);
   }
 });

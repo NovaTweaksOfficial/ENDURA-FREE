@@ -13,12 +13,12 @@ const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 const BUSY = new Set([429, 500, 502, 503, 504]);
 // Speed plan (measured Dec 2026 on this key): Pro models are always "quota exceeded" on the free tier, so they are skipped.
 // The two smartest fast models start at the same moment; backups join if they haven't answered yet. First good answer wins.
-const BASE_CHAIN = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"];
-const START_AT: Record<string, number> = { "gemini-3.8-flash": 0, "gemini-4-hydrogen": 0, "gemini-3.6-flash": 3500, "gemini-3.7-flash": 6000, "gemini-3.5-flash-lite": 9000 };
-const TOTAL_MS = 30_000;
+const BASE_CHAIN = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
+const START_AT: Record<string, number> = { "gemini-3.8-flash": 0, "gemini-4-hydrogen": 0, "gemini-3.6-flash": 3500, "gemini-3.7-flash": 6000, "gemini-3.5-flash-lite": 9000, "gemini-flash-latest": 12000, "gemini-3-flash-preview": 14000, "gemini-3.1-flash-lite": 16000, "gemini-flash-lite-latest": 18000 };
+const TOTAL_MS = 40_000;
 // Models that recently said "quota exceeded" or "overloaded" are skipped for a while instead of wasting time.
 const cool = new Map<string, number>();
-const coolFor = (m: string, status: number, detail: string) => cool.set(m, Date.now() + (status === 429 && /quota/i.test(detail) ? 2 * 60_000 : status === 404 ? 60 * 60_000 : 30_000));
+const coolFor = (m: string, status: number, detail: string) => cool.set(m, Date.now() + (status === 429 && /quota/i.test(detail) ? 2 * 60_000 : status === 404 ? 60 * 60_000 : 0));
 const usable = (m: string) => (cool.get(m) || 0) < Date.now();
 
 const RULES = `
@@ -138,7 +138,8 @@ async function callOne(model: string, key: string, parts: Parts, outer: AbortSig
 function race(chain: string[], key: string, parts: Parts, photo: boolean) {
   return new Promise<{ model: string; result: unknown }>((resolve, reject) => {
     const ctrl = new AbortController();
-    let started = 0, failed = 0, done = false, sawBusy = false;
+    let started = 0, failed = 0, done = false, sawBusy = false, round = 0;
+    const t0 = Date.now();
     const timers: number[] = [];
     const finish = (fn: () => void) => { if (!done) { done = true; timers.forEach(clearTimeout); clearTimeout(cap); ctrl.abort(); fn(); } };
     const cap = setTimeout(() => finish(() => reject(new CallError("timeout", true))), TOTAL_MS);
@@ -154,11 +155,17 @@ function race(chain: string[], key: string, parts: Parts, photo: boolean) {
           if (done) return;
           if (e.message === "key") return finish(() => reject(new CallError("key", false)));
           // Everything running has failed: start the next waiting model now instead of waiting for its timer.
-          if (failed === started) { const n = chain.find((x) => !launched.has(x)); if (n) launch(n); else finish(() => reject(new CallError(sawBusy ? "busy" : "failed", sawBusy))); }
+          if (failed === started) {
+            const n = chain.find((x) => !launched.has(x));
+            if (n) launch(n);
+            // Google said "overloaded" everywhere: wait a moment and try the whole list again, until the time limit.
+            else if (sawBusy && Date.now() - t0 < TOTAL_MS - 8000) { round++; timers.push(setTimeout(() => { launched.clear(); chain.slice(0, 3).forEach(launch); }, 1500 * round)); }
+            else finish(() => reject(new CallError(sawBusy ? "busy" : "failed", sawBusy)));
+          }
         });
     };
-    const t0 = START_AT[chain[0]] ?? 0;
-    chain.forEach((m) => { const at = Math.max(0, (START_AT[m] ?? 9000) - t0); at ? timers.push(setTimeout(() => launch(m), at)) : launch(m); });
+    const s0 = START_AT[chain[0]] ?? 0;
+    chain.forEach((m) => { const at = Math.max(0, (START_AT[m] ?? 9000) - s0); at ? timers.push(setTimeout(() => launch(m), at)) : launch(m); });
   });
 }
 
@@ -198,7 +205,7 @@ Deno.serve(async (req: Request) => {
     console.error("Scan failed", ce.message, `${Date.now() - t0}ms`);
     if (ce.message === "key") return json({ error: "The AI key was rejected" }, 502);
     return json(
-      { error: ce.busy ? "ENDURA AI is busy right now. Give it a few seconds and try again." : "ENDURA AI could not read that. Try again." },
+      { error: ce.busy ? "Google's AI servers are overloaded right now. Wait a minute and try again." : "ENDURA AI could not read that. Try again." },
       ce.busy ? 503 : 502,
     );
   }
